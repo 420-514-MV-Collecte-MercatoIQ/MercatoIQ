@@ -4,3 +4,4 @@
 [submodule "frontend"]
 	path = frontend
 	url = https://github.com/420-514-MV-Collecte-MercatoIQ/MercatoIQ-frontend.git
+	branch = develop
