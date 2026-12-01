@@ -28,16 +28,23 @@ k6 run --summary-export=tests/load/summary-redis.json tests/load/k6-analytics.js
 
 *40 VUs max sur `1m25s` · `202 914` docs Bronze · `35 000` docs Silver/collection · `8 232` docs Gold (`k6 v0.55.0`)*
 
-| Scénario | Requêtes | Débit | p50 | p95 | Max | Erreurs |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **MongoDB seul** (`REDIS_PORT=6399`) | `24 506` | `287,72 req/s` | `22,88 ms` | `108,52 ms` | `334,64 ms` | `0,0041 %` (`1/24506`)* |
-| **MongoDB + Redis 7** (`BACK-05`) | **`38 762`** | **`454,25 req/s`** | **`6,70 ms`** | **`20,82 ms`** | **`83,62 ms`** | **`0,0026 %`** (`1/38762`)* |
+| Métrique | MongoDB seul (`REDIS_PORT=6399`) | MongoDB + Redis 7 (`BACK-05`) | Écart avec Redis |
+| :--- | :---: | :---: | :---: |
+| **Requêtes totales** | `24 506` | `38 762` | **`+58,2 %`** |
+| **Débit** | `287,72 req/s` | **`454,25 req/s`** | **`+57,9 %`** |
+| **Latence moyenne** | `35,03 ms` | **`8,12 ms`** | **`-76,8 %`** |
+| **Latence p50 (médiane)** | `22,88 ms` | **`6,70 ms`** | **`-70,7 %`** |
+| **Latence p95 (globale)** | `108,52 ms` | **`20,82 ms`** | **`-80,8 %`** |
+| **Latence p95 (Gold Analytics)** | `132,35 ms` | **`20,82 ms`** | **`-84,3 %`** *(6,4×)* |
+| **Latence p95 (lectures Silver)** | `95,62 ms` | **`13,63 ms`** | **`-85,7 %`** *(7,0×)* |
+| **Latence max** | `334,64 ms` | **`83,62 ms`** | **`-75,0 %`** |
+| **Taux d'erreur** | `0,0041 %` (`1/24506`)* | **`0,0026 %`** (`1/38762`)* | `0` erreur applicative |
 
 *\*L'unique requête non-200 est la sonde initiale `POST /auth/login` dans `setup()` avant création du compte de test (`checks` : `100 %` sur `77 520` assertions).*
 
 ## Interprétation
 
-- **Gains de latence (`p95`) :** **6,4×** plus rapide sur Gold (`132,35 ms` → **`20,82 ms`**) et **7,0×** sur Silver (`95,62 ms` → **`13,63 ms`**) — Redis (TTL `300s`) sert les lectures répétées en mémoire sans re-exécuter les `find()` / `countDocuments()` MongoDB.
+- **Gains de latence (`p95`) :** **-84,3 %** sur Gold et **-85,7 %** sur Silver — Redis (TTL `300s`) sert les lectures répétées en mémoire sans re-exécuter les `find()` / `countDocuments()` MongoDB.
 - **Gain de débit (`+57,9 %`) :** la baisse de latence réduit la durée d'itération (`~460 ms` → `367,8 ms` avec `sleep(0.3)`), permettant aux mêmes 40 VUs de traiter `4 845` itérations au lieu de `3 063`.
 - **Résilience :** lorsque Redis est inaccessible (`REDIS_PORT=6399`), `RedisCacheService` bascule proprement sur MongoDB sans aucune erreur applicative.
 
