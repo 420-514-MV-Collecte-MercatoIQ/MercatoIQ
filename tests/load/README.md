@@ -1,61 +1,61 @@
-# MercatoIQ Load Testing (`k6`)
+# Tests de charge MercatoIQ (`k6`)
 
-Benchmarks Gold analytics endpoints (`/analytics/kpis`, `/analytics/club-roi`, `/analytics/scouting-u23`, `/analytics/ucl-vs-domestic`, `/analytics/super-subs`), Silver paginated reads (`/players`, `/transfers`), and `/health`.
+Évalue les performances des endpoints analytiques Gold (`/analytics/kpis`, `/analytics/club-roi`, `/analytics/scouting-u23`, `/analytics/ucl-vs-domestic`, `/analytics/super-subs`), des lectures paginées Silver (`/players`, `/transfers`) et de `/health`.
 
-## Prerequisites
+## Prérequis
 
-1. **Docker services running** (MongoDB 7 + Redis 7):
+1. **Services Docker démarrés** (MongoDB 7 + Redis 7) :
    ```bash
    docker compose up -d
    ```
-2. **Gold & Silver collections populated** via the Python pipeline (`pipeline/run_pipeline.py`).
-3. **NestJS backend running** on `http://localhost:3000` *(raise `THROTTLE_LIMIT` during load testing so `@nestjs/throttler` does not cap at 100 req/min)*:
+2. **Collections Silver et Gold peuplées** via le pipeline Python (`pipeline/run_pipeline.py`).
+3. **Backend NestJS démarré** sur `http://localhost:3000` *(augmenter `THROTTLE_LIMIT` pendant le test de charge afin que `@nestjs/throttler` ne bloque pas à 100 req/min)* :
    ```bash
    cd backend && THROTTLE_LIMIT=100000 npm run start:prod
    ```
-4. **Install `k6`**: <https://grafana.com/docs/k6/latest/set-up/install-k6/>
+4. **Installer `k6`** : <https://grafana.com/docs/k6/latest/set-up/install-k6/>
 
-## Run Load Tests
+## Exécution des tests de charge
 
 ```bash
-# Default target: http://localhost:3000/api/v1, season=2024
+# Cible par défaut : http://localhost:3000/api/v1, season=2024
 k6 run tests/load/k6-analytics.js
 
-# Custom API base URL or season
+# URL ou saison personnalisée
 BASE_URL=http://localhost:3000/api/v1 SEASON=2023 k6 run tests/load/k6-analytics.js
 
-# Save JSON summary for before/after Redis cache comparison
+# Exporter le résumé JSON pour comparer avec/sans cache Redis
 k6 run --summary-export=tests/load/summary-redis.json tests/load/k6-analytics.js
 ```
 
-## Target SLA Thresholds
+## Seuils SLA cibles
 
-| Metric | Target |
+| Métrique | Cible |
 | :--- | :--- |
-| Error rate (`http_req_failed`) | `< 1%` |
-| Gold analytics `p95` latency | `< 350 ms` |
-| Silver paginated `p95` latency | `< 500 ms` |
-| Overall `p99` latency | `< 1200 ms` |
+| Taux d'erreur (`http_req_failed`) | `< 1 %` |
+| Latence `p95` Gold Analytics | `< 350 ms` |
+| Latence `p95` lectures Silver | `< 500 ms` |
+| Latence globale `p99` | `< 1200 ms` |
 
-## Redis Cache Comparison Log
+## Comparatif avec et sans cache Redis
 
-Benchmarked locally on **Dec 1, 2026** (`k6 v0.55.0`, 40 max VUs over `1m25s`: `20s` ramp-up → `45s` @ 40 VUs → `20s` ramp-down, `THROTTLE_LIMIT=100000`, `202,914` Bronze docs / `35,000` Silver docs per collection / `8,232` Gold docs across Q1–Q4):
+Tests exécutés localement le **1er décembre 2026** (`k6 v0.55.0`, montée jusqu'à 40 VUs sur `1m25s` : `20s` montée → `45s` @ 40 VUs → `20s` descente, `THROTTLE_LIMIT=100000`, `202 914` documents Bronze / `35 000` documents Silver par collection / `8 232` documents Gold Q1–Q4) :
 
-| Scenario | Total Requests | Throughput (req/s) | Avg Latency | p50 Latency | p95 Latency | Max Latency | Error Rate |
+| Scénario | Requêtes totales | Débit (req/s) | Latence moyenne | Latence p50 | Latence p95 | Latence max | Taux d'erreur |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **MongoDB only** (`REDIS_PORT=6399`, cache fallback) | `24,506` | `287.72 req/s` | `35.03 ms` | `22.88 ms` | `108.52 ms` | `334.64 ms` | `0.0041%` (`1/24506`)* |
-| **MongoDB + Redis 7** (`BACK-05` enabled) | `38,762` | **`454.25 req/s`** | **`8.12 ms`** | **`6.70 ms`** | **`20.82 ms`** | **`83.62 ms`** | **`0.0026%`** (`1/38762`)* |
+| **MongoDB seul** (`REDIS_PORT=6399`, repli sans cache) | `24 506` | `287,72 req/s` | `35,03 ms` | `22,88 ms` | `108,52 ms` | `334,64 ms` | `0,0041 %` (`1/24506`)* |
+| **MongoDB + Redis 7** (`BACK-05` activé) | `38 762` | **`454,25 req/s`** | **`8,12 ms`** | **`6,70 ms`** | **`20,82 ms`** | **`83,62 ms`** | **`0,0026 %`** (`1/38762`)* |
 
-*\*The single non-200 request in each run is the initial `setup()` `POST /auth/login` probe before registering the disposable k6 test user (`checks`: `100.00%` passing across all `77,520` Redis-enabled assertions).*
+*\*L'unique requête non-200 dans chaque exécution correspond à la tentative initiale `POST /auth/login` dans `setup()` avant la création du compte de test jetable (`checks` : `100,00 %` de réussite sur les `77 520` assertions avec Redis activé).*
 
-### Endpoint-Group `p95` Breakdown
-- **Gold Analytics (`GET /analytics/*`):** `132.35 ms` (`MongoDB only`) → **`20.82 ms`** (`Redis 7`) — **6.4x faster `p95`**.
-- **Silver Paginated Reads (`GET /players`, `GET /transfers`):** `95.62 ms` (`MongoDB only`) → **`13.63 ms`** (`Redis 7`) — **7.0x faster `p95`**.
-- **Throughput:** `+57.9%` (`287.72` → `454.25 req/s`) with **100% of SLA thresholds met** (`p95 < 350 ms` analytics, `p95 < 500 ms` silver, `http_req_failed < 1%`; default `k6 --summary-export` reports `p90`, `p95`, and `max`, so `p99 <= max`: `334.64 ms` without Redis / `83.62 ms` with Redis vs. `1200 ms` SLA).
-- **Artifacts:** [`tests/load/summary-no-redis.json`](summary-no-redis.json) and [`tests/load/summary-redis.json`](summary-redis.json) (`setup_data.token` redacted).
+### Détail `p95` par groupe d'endpoints
+- **Gold Analytics (`GET /analytics/*`) :** `132,35 ms` (`MongoDB seul`) → **`20,82 ms`** (`Redis 7`) — **`p95` 6,4× plus rapide**.
+- **Lectures paginées Silver (`GET /players`, `GET /transfers`) :** `95,62 ms` (`MongoDB seul`) → **`13,63 ms`** (`Redis 7`) — **`p95` 7,0× plus rapide**.
+- **Débit :** **`+57,9 %`** (`287,72` → `454,25 req/s`) avec **100 % des seuils SLA respectés** (`p95 < 350 ms` analytics, `p95 < 500 ms` silver, `http_req_failed < 1 %` ; l'export standard `k6 --summary-export` fournit `p90`, `p95` et `max`, donc `p99 <= max` : `334,64 ms` sans Redis / `83,62 ms` avec Redis, bien sous le seuil de `1200 ms`).
+- **Artefacts :** [`tests/load/summary-no-redis.json`](summary-no-redis.json) et [`tests/load/summary-redis.json`](summary-redis.json) (`setup_data.token` caviardé).
 
-### Interpretation
-1. **Why Redis cuts `p95` latency by 5.2×–7.0×:** Without Redis, every `GET /analytics/*` and paginated `GET /players` / `GET /transfers` request executes MongoDB `find()` + `countDocuments()` (and `GET /analytics/kpis` queries 7 Silver/Gold collections). With `BACK-05` enabled, repeated reads hit in-memory Redis (`300s` TTL) in ~6–7 ms median, eliminating MongoDB round-trips and count scans under 40 concurrent VUs.
-2. **Why throughput increases by `+57.9%`:** Because `k6-analytics.js` includes a `0.3s` think-time (`sleep(0.3)`) per iteration, shortening the 8-request loop from ~`460 ms` to `367.8 ms` lets the same 40 VUs complete `4,845` iterations vs. `3,063` in 85 seconds with zero timeouts.
-3. **Graceful degradation verified:** Running the baseline with an unreachable Redis port (`REDIS_PORT=6399`) produced `0` unexpected HTTP errors, confirming `RedisCacheService` fails open to MongoDB when Redis is down.
-4. **Rate-limiting vs. capacity:** Production defaults `@nestjs/throttler` to `100 req/min` per IP (`THROTTLE_LIMIT=100`); `THROTTLE_LIMIT=100000` is used only during benchmarking so we measure MongoDB/Redis throughput rather than `429` rejections.
+### Interprétation des résultats
+1. **Pourquoi Redis réduit le `p95` de 5,2× à 7,0× :** Sans Redis, chaque appel à `GET /analytics/*`, `GET /players` ou `GET /transfers` déclenche des requêtes Mongoose `find()` + `countDocuments()` (et `GET /analytics/kpis` interroge 7 collections Silver/Gold). Avec `BACK-05` activé, les lectures répétées sont servies directement depuis la mémoire Redis (TTL `300s`) en ~6–7 ms en médiane, évitant la charge de comptage et de tri sur MongoDB sous 40 utilisateurs simultanés.
+2. **Pourquoi le débit augmente de `+57,9 %` :** Le scénario `k6-analytics.js` inclut une pause de `0,3s` (`sleep(0.3)`) par itération. Réduire la durée des 8 requêtes d'environ `460 ms` à `367,8 ms` permet aux mêmes 40 VUs de boucler `4 845` itérations contre `3 063` en 85 secondes, sans aucune erreur ni dépassement de délai.
+3. **Tolérance aux pannes validée :** Le test de référence avec un port Redis injoignable (`REDIS_PORT=6399`) n'a généré aucune erreur HTTP inattendue, confirmant que `RedisCacheService` bascule proprement vers MongoDB lorsque Redis est indisponible.
+4. **Limitation de débit vs capacité :** En production, `@nestjs/throttler` reste configuré à `100 req/min` par IP (`THROTTLE_LIMIT=100`) pour bloquer les abus ; le relèvement à `THROTTLE_LIMIT=100000` sert uniquement durant le test de charge afin de mesurer la capacité réelle de MongoDB et Redis plutôt que des rejets `429`.
