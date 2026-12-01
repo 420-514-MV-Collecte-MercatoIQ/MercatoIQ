@@ -48,8 +48,14 @@ Benchmarked locally on **Dec 1, 2026** (`k6 v0.55.0`, 40 max VUs over `1m25s`: `
 
 *\*The single non-200 request in each run is the initial `setup()` `POST /auth/login` probe before registering the disposable k6 test user (`checks`: `100.00%` passing across all `77,520` Redis-enabled assertions).*
 
-### Endpoint-Group `p95` Breakdown & Interpretation
+### Endpoint-Group `p95` Breakdown
 - **Gold Analytics (`GET /analytics/*`):** `132.35 ms` (`MongoDB only`) → **`20.82 ms`** (`Redis 7`) — **6.4x faster `p95`**.
 - **Silver Paginated Reads (`GET /players`, `GET /transfers`):** `95.62 ms` (`MongoDB only`) → **`13.63 ms`** (`Redis 7`) — **7.0x faster `p95`**.
 - **Throughput:** `+57.9%` (`287.72` → `454.25 req/s`) with **100% of SLA thresholds met** (`p95 < 350 ms` analytics, `p95 < 500 ms` silver, `http_req_failed < 1%`; default `k6 --summary-export` reports `p90`, `p95`, and `max`, so `p99 <= max`: `334.64 ms` without Redis / `83.62 ms` with Redis vs. `1200 ms` SLA).
 - **Artifacts:** [`tests/load/summary-no-redis.json`](summary-no-redis.json) and [`tests/load/summary-redis.json`](summary-redis.json) (`setup_data.token` redacted).
+
+### Interpretation
+1. **Why Redis cuts `p95` latency by 5.2×–7.0×:** Without Redis, every `GET /analytics/*` and paginated `GET /players` / `GET /transfers` request executes MongoDB `find()` + `countDocuments()` (and `GET /analytics/kpis` queries 7 Silver/Gold collections). With `BACK-05` enabled, repeated reads hit in-memory Redis (`300s` TTL) in ~6–7 ms median, eliminating MongoDB round-trips and count scans under 40 concurrent VUs.
+2. **Why throughput increases by `+57.9%`:** Because `k6-analytics.js` includes a `0.3s` think-time (`sleep(0.3)`) per iteration, shortening the 8-request loop from ~`460 ms` to `367.8 ms` lets the same 40 VUs complete `4,845` iterations vs. `3,063` in 85 seconds with zero timeouts.
+3. **Graceful degradation verified:** Running the baseline with an unreachable Redis port (`REDIS_PORT=6399`) produced `0` unexpected HTTP errors, confirming `RedisCacheService` fails open to MongoDB when Redis is down.
+4. **Rate-limiting vs. capacity:** Production defaults `@nestjs/throttler` to `100 req/min` per IP (`THROTTLE_LIMIT=100`); `THROTTLE_LIMIT=100000` is used only during benchmarking so we measure MongoDB/Redis throughput rather than `429` rejections.
