@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 from pymongo import ASCENDING, DESCENDING, UpdateOne
+from pymongo.errors import BulkWriteError
 from config import BRONZE_DATASETS, MIN_SEASON, SILVER_COLLECTIONS, get_db
 
 
@@ -103,12 +104,26 @@ def clean_records_for_mongo(df: pd.DataFrame) -> list[dict]:
     return records
 
 
-def _bulk_upsert(collection, docs: list[dict], key_field: str, batch_size: int = 2000) -> int:
+def _bulk_upsert(
+    collection,
+    docs: list[dict],
+    key_field: str,
+    batch_size: int = 2000,
+    fast_insert: bool = False,
+) -> int:
     if not docs:
         return 0
     written = 0
     for i in range(0, len(docs), batch_size):
         chunk = docs[i : i + batch_size]
+        if fast_insert:
+            try:
+                res = collection.insert_many(chunk, ordered=False)
+                written += len(res.inserted_ids)
+                continue
+            except BulkWriteError as exc:
+                written += exc.details.get("nInserted", 0)
+                continue
         ops = [
             UpdateOne({key_field: doc[key_field]}, {"$set": doc}, upsert=True)
             for doc in chunk
@@ -304,13 +319,15 @@ def transform_silver_players(db, batch_size: int = 2000) -> dict:
         list(db[BRONZE_DATASETS["player_valuations"]["collection"]].find({}, proj))
     )
 
+    silver_col = db[SILVER_COLLECTIONS["players"]]
     silver_df = build_silver_players_df(players_df, clubs_df, valuations_df)
     docs = clean_records_for_mongo(silver_df)
     written = _bulk_upsert(
-        db[SILVER_COLLECTIONS["players"]],
+        silver_col,
         docs,
         key_field="player_id",
         batch_size=batch_size,
+        fast_insert=silver_col.estimated_document_count() == 0,
     )
     print(f"[silver] silver_players: read={len(silver_df)}, written={written}")
     return {"read": len(silver_df), "written": written}
@@ -478,6 +495,7 @@ def transform_silver_appearances(db, chunk_size: int = 10000) -> dict:
 
     bronze_col = db[BRONZE_DATASETS["appearances"]["collection"]]
     silver_col = db[SILVER_COLLECTIONS["appearances"]]
+    use_fast_insert = silver_col.estimated_document_count() == 0
 
     total_read = 0
     total_written = 0
@@ -495,7 +513,11 @@ def transform_silver_appearances(db, chunk_size: int = 10000) -> dict:
             docs = clean_records_for_mongo(silver_df)
             total_read += len(batch)
             total_written += _bulk_upsert(
-                silver_col, docs, key_field="appearance_id", batch_size=chunk_size
+                silver_col,
+                docs,
+                key_field="appearance_id",
+                batch_size=chunk_size,
+                fast_insert=use_fast_insert,
             )
             batch.clear()
 
@@ -506,7 +528,11 @@ def transform_silver_appearances(db, chunk_size: int = 10000) -> dict:
         docs = clean_records_for_mongo(silver_df)
         total_read += len(batch)
         total_written += _bulk_upsert(
-            silver_col, docs, key_field="appearance_id", batch_size=chunk_size
+            silver_col,
+            docs,
+            key_field="appearance_id",
+            batch_size=chunk_size,
+            fast_insert=use_fast_insert,
         )
 
     print(f"[silver] silver_appearances: read={total_read}, written={total_written}")
@@ -605,6 +631,7 @@ def transform_silver_transfers(db, chunk_size: int = 5000) -> dict:
     """Stream bronze_transfers and upsert normalized silver_transfers."""
     bronze_col = db[BRONZE_DATASETS["transfers"]["collection"]]
     silver_col = db[SILVER_COLLECTIONS["transfers"]]
+    use_fast_insert = silver_col.estimated_document_count() == 0
 
     total_read = 0
     total_written = 0
@@ -620,7 +647,11 @@ def transform_silver_transfers(db, chunk_size: int = 5000) -> dict:
             docs = clean_records_for_mongo(silver_df)
             total_read += len(batch)
             total_written += _bulk_upsert(
-                silver_col, docs, key_field="transfer_id", batch_size=chunk_size
+                silver_col,
+                docs,
+                key_field="transfer_id",
+                batch_size=chunk_size,
+                fast_insert=use_fast_insert,
             )
             batch.clear()
 
@@ -629,7 +660,11 @@ def transform_silver_transfers(db, chunk_size: int = 5000) -> dict:
         docs = clean_records_for_mongo(silver_df)
         total_read += len(batch)
         total_written += _bulk_upsert(
-            silver_col, docs, key_field="transfer_id", batch_size=chunk_size
+            silver_col,
+            docs,
+            key_field="transfer_id",
+            batch_size=chunk_size,
+            fast_insert=use_fast_insert,
         )
 
     print(f"[silver] silver_transfers: read={total_read}, written={total_written}")

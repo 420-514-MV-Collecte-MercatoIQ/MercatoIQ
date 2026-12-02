@@ -5,9 +5,35 @@ import time
 import uuid
 from datetime import datetime, timezone
 from bronze_ingest import run_bronze_layer
-from config import BACKUP_DATA_DIR, get_db
+from config import (
+    BACKUP_DATA_DIR,
+    BRONZE_DATASETS,
+    GOLD_COLLECTIONS,
+    SILVER_COLLECTIONS,
+    get_db,
+)
 from gold_layer import run_gold_layer
 from silver_transform import run_silver_layer
+
+
+def reset_layer_collections(db, layer: str) -> list[str]:
+    """Drop pipeline collections for the selected layer(s) to reclaim storage and remove stale seasons."""
+    collections_to_drop: list[str] = []
+    if layer in ("all", "bronze"):
+        collections_to_drop.extend(meta["collection"] for meta in BRONZE_DATASETS.values())
+    if layer in ("all", "silver"):
+        collections_to_drop.extend(SILVER_COLLECTIONS.values())
+    if layer in ("all", "gold"):
+        collections_to_drop.extend(GOLD_COLLECTIONS.values())
+
+    existing = set(db.list_collection_names())
+    dropped = []
+    for name in collections_to_drop:
+        if name in existing:
+            db.drop_collection(name)
+            dropped.append(name)
+            print(f"[reset] dropped collection {name}")
+    return dropped
 
 
 def parse_args():
@@ -37,6 +63,11 @@ def parse_args():
         default=None,
         help="Optional max rows per dataset (handy for quick dev tests)",
     )
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Drop selected layer collections before running to reclaim storage and remove stale seasons",
+    )
     return parser.parse_args()
 
 
@@ -48,6 +79,10 @@ def main():
 
     BACKUP_DATA_DIR.mkdir(parents=True, exist_ok=True)
     db = get_db()
+
+    dropped_collections = (
+        reset_layer_collections(db, args.layer) if args.reset else []
+    )
 
     log_entry = {
         "run_id": run_id,
@@ -69,6 +104,9 @@ def main():
     try:
         records_processed = 0
         details = {}
+
+        if dropped_collections:
+            details["dropped_collections"] = dropped_collections
 
         if args.layer in ("all", "bronze"):
             bronze_stats = run_bronze_layer(

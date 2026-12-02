@@ -12,7 +12,9 @@ MONGO_URI = os.getenv(
     "mongodb://admin:mercatoiq_dev_pass@localhost:27017/mercatoiq?authSource=admin",
 )
 MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "mercatoiq")
-MIN_SEASON = int(os.getenv("PIPELINE_MIN_SEASON", "2012"))
+# Default to 2022 so full un-limited ingestion fits safely within MongoDB Atlas M0's 512 MB quota;
+# set PIPELINE_MIN_SEASON=2012 on local Docker MongoDB for the full historical archive.
+MIN_SEASON = int(os.getenv("PIPELINE_MIN_SEASON", "2022"))
 
 BACKUP_DATA_DIR = Path(
     os.getenv("PIPELINE_BACKUP_DIR", str(Path(__file__).resolve().parent / "backup_data"))
@@ -34,7 +36,7 @@ TARGET_COMPETITIONS = {
     "CL": "UEFA Champions League",
 }
 
-# datasets to pull into Mongo bronze layer
+# datasets to pull into Mongo bronze layer (ordered so Top-5 clubs, games, and active players scope downstream tables)
 BRONZE_DATASETS = {
     "competitions": {
         "filename": "competitions.csv.gz",
@@ -45,11 +47,6 @@ BRONZE_DATASETS = {
         "filename": "clubs.csv.gz",
         "collection": "bronze_clubs",
         "unique_key": ["club_id"],
-    },
-    "players": {
-        "filename": "players.csv.gz",
-        "collection": "bronze_players",
-        "unique_key": ["player_id"],
     },
     "games": {
         "filename": "games.csv.gz",
@@ -66,15 +63,20 @@ BRONZE_DATASETS = {
         "collection": "bronze_game_events",
         "unique_key": ["game_event_id"],
     },
-    "player_valuations": {
-        "filename": "player_valuations.csv.gz",
-        "collection": "bronze_player_valuations",
-        "unique_key": ["player_id", "date"],
-    },
     "transfers": {
         "filename": "transfers.csv.gz",
         "collection": "bronze_transfers",
         "unique_key": ["transfer_id"],
+    },
+    "players": {
+        "filename": "players.csv.gz",
+        "collection": "bronze_players",
+        "unique_key": ["player_id"],
+    },
+    "player_valuations": {
+        "filename": "player_valuations.csv.gz",
+        "collection": "bronze_player_valuations",
+        "unique_key": ["player_id", "date"],
     },
 }
 

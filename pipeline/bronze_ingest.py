@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import math
 import pandas as pd
 from pymongo import ASCENDING, UpdateOne
+from pymongo.errors import BulkWriteError
 from config import BRONZE_DATASETS, MIN_SEASON, TARGET_COMPETITIONS, get_db
 from downloader import get_dataset_file
 
@@ -84,7 +85,13 @@ def validate_columns(columns, dataset_name: str):
         )
 
 
-def filter_chunk(df: pd.DataFrame, dataset_name: str, valid_game_ids=None) -> pd.DataFrame:
+def filter_chunk(
+    df: pd.DataFrame,
+    dataset_name: str,
+    valid_game_ids=None,
+    valid_club_ids=None,
+    valid_player_ids=None,
+) -> pd.DataFrame:
     """Keep Top 5 leagues + UCL from MIN_SEASON onwards so we don't load unrelated leagues."""
     min_date_str = f"{MIN_SEASON}-01-01"
 
@@ -96,24 +103,53 @@ def filter_chunk(df: pd.DataFrame, dataset_name: str, valid_game_ids=None) -> pd
         return df[(df["competition_id"].isin(TARGET_COMP_IDS)) & (season_num >= MIN_SEASON)]
 
     if dataset_name == "appearances":
+        if valid_game_ids:
+            game_ids = pd.to_numeric(df["game_id"], errors="coerce")
+            return df[
+                (df["competition_id"].isin(TARGET_COMP_IDS))
+                & (game_ids.isin(valid_game_ids))
+            ]
         dates = df["date"].astype(str)
         return df[(df["competition_id"].isin(TARGET_COMP_IDS)) & (dates >= min_date_str)]
 
     if dataset_name == "game_events":
         if valid_game_ids:
-            return df[df["game_id"].isin(valid_game_ids)]
-        dates = df["date"].astype(str)
-        return df[dates >= min_date_str]
-
-    if dataset_name == "player_valuations":
+            game_ids = pd.to_numeric(df["game_id"], errors="coerce")
+            return df[game_ids.isin(valid_game_ids)]
         dates = df["date"].astype(str)
         return df[dates >= min_date_str]
 
     if dataset_name == "transfers":
         dates = df["transfer_date"].astype(str)
-        return df[dates >= min_date_str]
+        mask = dates >= min_date_str
+        if valid_club_ids:
+            from_ids = pd.to_numeric(df["from_club_id"], errors="coerce")
+            to_ids = pd.to_numeric(df["to_club_id"], errors="coerce")
+            mask = mask & (from_ids.isin(valid_club_ids) | to_ids.isin(valid_club_ids))
+        return df[mask]
+
+    if dataset_name == "players":
+        if valid_player_ids:
+            player_ids = pd.to_numeric(df["player_id"], errors="coerce")
+            mask = player_ids.isin(valid_player_ids)
+            if "current_club_domestic_competition_id" in df.columns:
+                mask = mask | df["current_club_domestic_competition_id"].isin(TARGET_COMP_IDS)
+            return df[mask]
+        return df
+
+    if dataset_name == "player_valuations":
+        dates = df["date"].astype(str)
+        mask = dates >= min_date_str
+        if valid_player_ids:
+            player_ids = pd.to_numeric(df["player_id"], errors="coerce")
+            mask = mask & player_ids.isin(valid_player_ids)
+        return df[mask]
 
     return df
+
+
+def _extract_int_ids(series: pd.Series) -> set[int]:
+    return set(pd.to_numeric(series, errors="coerce").dropna().astype(int).tolist())
 
 
 def ingest_dataset(
@@ -123,6 +159,8 @@ def ingest_dataset(
     batch_size: int = 5000,
     limit: int = None,
     valid_game_ids=None,
+    valid_club_ids=None,
+    valid_player_ids=None,
 ) -> dict:
     """Read a single CSV/GZ in chunks and bulk upsert it into its bronze_* collection."""
     meta = BRONZE_DATASETS[dataset_name]
@@ -135,7 +173,11 @@ def ingest_dataset(
     total_upserted = 0
     skipped = 0
     columns_checked = False
-    collected_game_ids = set()
+    collected_game_ids: set[int] = set()
+    collected_club_ids: set[int] = set()
+    collected_player_ids: set[int] = set()
+    use_fast_insert = col.estimated_document_count() == 0
+    seen_keys = set()
 
     # read in chunks otherwise appearances / game_events eat way too much ram
     reader = pd.read_csv(file_path, chunksize=batch_size, low_memory=False)
@@ -144,7 +186,13 @@ def ingest_dataset(
             validate_columns(chunk.columns, dataset_name)
             columns_checked = True
 
-        filtered = filter_chunk(chunk, dataset_name, valid_game_ids=valid_game_ids)
+        filtered = filter_chunk(
+            chunk,
+            dataset_name,
+            valid_game_ids=valid_game_ids,
+            valid_club_ids=valid_club_ids,
+            valid_player_ids=valid_player_ids,
+        )
         if filtered.empty:
             continue
 
@@ -154,8 +202,13 @@ def ingest_dataset(
                 break
             filtered = filtered.iloc[:remaining]
 
-        if dataset_name == "games":
-            collected_game_ids.update(filtered["game_id"].dropna().tolist())
+        if dataset_name == "clubs" and "domestic_competition_id" in filtered.columns:
+            top5_clubs = filtered[filtered["domestic_competition_id"].isin(TARGET_COMP_IDS)]
+            collected_club_ids.update(_extract_int_ids(top5_clubs["club_id"]))
+        elif dataset_name == "games":
+            collected_game_ids.update(_extract_int_ids(filtered["game_id"]))
+        elif dataset_name in ("appearances", "transfers", "players"):
+            collected_player_ids.update(_extract_int_ids(filtered["player_id"]))
 
         # deduplicate keys inside the same batch before bulk_write (avoids E11000 errors)
         batch_docs = {}
@@ -171,16 +224,44 @@ def ingest_dataset(
         if not batch_docs:
             continue
 
-        ops = [
-            UpdateOne(
-                {k: doc[k] for k in unique_keys},
-                {"$set": doc},
-                upsert=True,
-            )
-            for doc in batch_docs.values()
-        ]
-        res = col.bulk_write(ops, ordered=False)
-        total_upserted += res.upserted_count + res.modified_count
+        if use_fast_insert:
+            new_docs = []
+            dupe_docs = []
+            for key_tuple, doc in batch_docs.items():
+                if key_tuple in seen_keys:
+                    dupe_docs.append(doc)
+                else:
+                    seen_keys.add(key_tuple)
+                    new_docs.append(doc)
+
+            if new_docs:
+                try:
+                    res = col.insert_many(new_docs, ordered=False)
+                    total_upserted += len(res.inserted_ids)
+                except BulkWriteError as exc:
+                    total_upserted += exc.details.get("nInserted", 0)
+            if dupe_docs:
+                ops = [
+                    UpdateOne(
+                        {k: doc[k] for k in unique_keys},
+                        {"$set": doc},
+                        upsert=True,
+                    )
+                    for doc in dupe_docs
+                ]
+                res = col.bulk_write(ops, ordered=False)
+                total_upserted += res.upserted_count + res.modified_count
+        else:
+            ops = [
+                UpdateOne(
+                    {k: doc[k] for k in unique_keys},
+                    {"$set": doc},
+                    upsert=True,
+                )
+                for doc in batch_docs.values()
+            ]
+            res = col.bulk_write(ops, ordered=False)
+            total_upserted += res.upserted_count + res.modified_count
 
         if limit is not None and total_read >= limit:
             break
@@ -196,6 +277,8 @@ def ingest_dataset(
         "written": total_upserted,
         "skipped": skipped,
         "collected_game_ids": collected_game_ids,
+        "collected_club_ids": collected_club_ids,
+        "collected_player_ids": collected_player_ids,
     }
 
 
@@ -208,7 +291,9 @@ def run_bronze_layer(db=None, offline: bool = False, limit: int = None, tables=N
 
     selected = tables if tables else list(BRONZE_DATASETS.keys())
     summary = {"total_processed": 0, "tables": {}}
-    valid_game_ids = set()
+    valid_game_ids: set[int] = set()
+    valid_club_ids: set[int] = set()
+    valid_player_ids: set[int] = set()
 
     for name in selected:
         stats = ingest_dataset(
@@ -216,13 +301,25 @@ def run_bronze_layer(db=None, offline: bool = False, limit: int = None, tables=N
             dataset_name=name,
             offline=offline,
             limit=limit,
-            valid_game_ids=valid_game_ids if name == "game_events" else None,
+            valid_game_ids=valid_game_ids
+            if name in ("appearances", "game_events")
+            else None,
+            valid_club_ids=valid_club_ids if name == "transfers" else None,
+            valid_player_ids=valid_player_ids
+            if name in ("players", "player_valuations")
+            else None,
         )
-        if name == "games":
-            valid_game_ids = stats["collected_game_ids"]
+        if name == "clubs":
+            valid_club_ids.update(stats["collected_club_ids"])
+        elif name == "games":
+            valid_game_ids.update(stats["collected_game_ids"])
+        elif name in ("appearances", "transfers", "players"):
+            valid_player_ids.update(stats["collected_player_ids"])
 
         # don't dump huge sets into pipeline_logs
         stats.pop("collected_game_ids", None)
+        stats.pop("collected_club_ids", None)
+        stats.pop("collected_player_ids", None)
         summary["tables"][name] = stats
         summary["total_processed"] += stats["read"]
 
