@@ -131,6 +131,40 @@ class TestBronzeIngestion(unittest.TestCase):
         self.assertNotIn("pipeline_logs", dropped)
         self.assertEqual(mock_db.drop_collection.call_count, 3)
 
+    def test_run_bronze_layer_local_mode_only_writes_reference_tables(self):
+        mock_db = MagicMock()
+        ingested_tables = []
+
+        def fake_ingest(db, dataset_name, **kwargs):
+            ingested_tables.append(dataset_name)
+            return {
+                "collection": f"bronze_{dataset_name}",
+                "source": "local_backup",
+                "read": 1,
+                "written": 1,
+                "skipped": 0,
+                "collected_game_ids": set(),
+                "collected_club_ids": set(),
+                "collected_player_ids": set(),
+            }
+
+        with (
+            patch.object(bronze_ingest, "ingest_dataset", side_effect=fake_ingest),
+            patch.object(
+                bronze_ingest,
+                "get_dataset_file",
+                side_effect=lambda name, offline=False: (Path(f"{name}.csv.gz"), "local_backup"),
+            ),
+        ):
+            summary = bronze_ingest.run_bronze_layer(
+                db=mock_db, offline=True, bronze_storage="local"
+            )
+
+        self.assertEqual(summary["bronze_storage"], "local")
+        self.assertEqual(ingested_tables, ["competitions", "clubs"])
+        self.assertEqual(summary["tables"]["appearances"]["storage"], "local")
+        self.assertEqual(summary["tables"]["appearances"]["written"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -248,6 +248,20 @@ def run_gold_super_subs(db) -> dict:
             )
         )
     )
+    if game_events_df.empty and not appearances_df.empty:
+        from bronze_ingest import _extract_int_ids, load_filtered_bronze_df
+
+        valid_game_ids = _extract_int_ids(appearances_df["game_id"])
+        raw_events = load_filtered_bronze_df(
+            "game_events",
+            offline=True,
+            valid_game_ids=valid_game_ids,
+            usecols=["game_id", "minute", "type", "player_in_id"],
+        )
+        if not raw_events.empty:
+            game_events_df = raw_events[raw_events["type"] == "Substitutions"].reset_index(
+                drop=True
+            )
     players_df = pd.DataFrame(
         list(
             db[SILVER_COLLECTIONS["players"]].find(

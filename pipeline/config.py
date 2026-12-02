@@ -12,9 +12,16 @@ MONGO_URI = os.getenv(
     "mongodb://admin:mercatoiq_dev_pass@localhost:27017/mercatoiq?authSource=admin",
 )
 MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "mercatoiq")
-# Default to 2022 so full un-limited ingestion fits safely within MongoDB Atlas M0's 512 MB quota;
+# Bronze storage mode:
+# - "local": keep raw .csv.gz archives on disk (or object storage) and only write tiny reference
+#   tables (bronze_competitions, bronze_clubs) + Silver + Gold to MongoDB (fits 2015–2026 on Atlas M0).
+# - "mongo": persist all 8 raw bronze_* collections in MongoDB (best for local Docker MongoDB).
+BRONZE_STORAGE = os.getenv("PIPELINE_BRONZE_STORAGE", "local").strip().lower()
+BRONZE_REFERENCE_TABLES = ("competitions", "clubs")
+
+# Default to 2015 (11 full aligned seasons, ~390 MB Silver+Gold on Atlas M0 in local Bronze mode);
 # set PIPELINE_MIN_SEASON=2012 on local Docker MongoDB for the full historical archive.
-MIN_SEASON = int(os.getenv("PIPELINE_MIN_SEASON", "2022"))
+MIN_SEASON = int(os.getenv("PIPELINE_MIN_SEASON", "2015"))
 
 BACKUP_DATA_DIR = Path(
     os.getenv("PIPELINE_BACKUP_DIR", str(Path(__file__).resolve().parent / "backup_data"))

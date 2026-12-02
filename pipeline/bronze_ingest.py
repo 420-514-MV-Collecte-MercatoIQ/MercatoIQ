@@ -3,7 +3,14 @@ import math
 import pandas as pd
 from pymongo import ASCENDING, UpdateOne
 from pymongo.errors import BulkWriteError
-from config import BRONZE_DATASETS, MIN_SEASON, TARGET_COMPETITIONS, get_db
+from config import (
+    BRONZE_DATASETS,
+    BRONZE_REFERENCE_TABLES,
+    BRONZE_STORAGE,
+    MIN_SEASON,
+    TARGET_COMPETITIONS,
+    get_db,
+)
 from downloader import get_dataset_file
 
 
@@ -22,9 +29,12 @@ REQUIRED_COLUMNS = {
 TARGET_COMP_IDS = set(TARGET_COMPETITIONS.keys())
 
 
-def ensure_bronze_indexes(db):
-    """Make sure every bronze collection has a unique index on its source ID."""
+def ensure_bronze_indexes(db, tables=None):
+    """Make sure every selected bronze collection has a unique index on its source ID."""
+    selected = set(tables) if tables is not None else set(BRONZE_DATASETS.keys())
     for name, meta in BRONZE_DATASETS.items():
+        if name not in selected:
+            continue
         col = db[meta["collection"]]
         key_spec = [(field, ASCENDING) for field in meta["unique_key"]]
         col.create_index(key_spec, unique=True)
@@ -282,15 +292,111 @@ def ingest_dataset(
     }
 
 
-def run_bronze_layer(db=None, offline: bool = False, limit: int = None, tables=None) -> dict:
+def iter_filtered_bronze_chunks(
+    dataset_name: str,
+    offline: bool = True,
+    chunk_size: int = 10000,
+    valid_game_ids=None,
+    valid_club_ids=None,
+    valid_player_ids=None,
+    usecols=None,
+):
+    """Stream filtered DataFrame chunks directly from a local/cached Bronze CSV/GZ file."""
+    file_path, _ = get_dataset_file(dataset_name, offline=offline)
+    columns_checked = False
+    reader = pd.read_csv(file_path, chunksize=chunk_size, low_memory=False, usecols=usecols)
+    for chunk in reader:
+        if not columns_checked and usecols is None:
+            validate_columns(chunk.columns, dataset_name)
+            columns_checked = True
+        filtered = filter_chunk(
+            chunk,
+            dataset_name,
+            valid_game_ids=valid_game_ids,
+            valid_club_ids=valid_club_ids,
+            valid_player_ids=valid_player_ids,
+        )
+        if filtered.empty:
+            continue
+        if dataset_name == "transfers" and "transfer_id" not in filtered.columns:
+            filtered = filtered.copy()
+            filtered["transfer_id"] = [
+                make_transfer_id(r) for r in filtered.to_dict(orient="records")
+            ]
+        yield filtered
+
+
+def load_filtered_bronze_df(
+    dataset_name: str,
+    offline: bool = True,
+    chunk_size: int = 20000,
+    valid_game_ids=None,
+    valid_club_ids=None,
+    valid_player_ids=None,
+    usecols=None,
+) -> pd.DataFrame:
+    """Load a filtered Bronze dataset from disk into a single DataFrame."""
+    frames = list(
+        iter_filtered_bronze_chunks(
+            dataset_name,
+            offline=offline,
+            chunk_size=chunk_size,
+            valid_game_ids=valid_game_ids,
+            valid_club_ids=valid_club_ids,
+            valid_player_ids=valid_player_ids,
+            usecols=usecols,
+        )
+    )
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True)
+
+
+def run_bronze_layer(
+    db=None,
+    offline: bool = False,
+    limit: int = None,
+    tables=None,
+    bronze_storage: str | None = None,
+) -> dict:
     """Run Bronze ingestion for all configured datasets (or a subset)."""
     if db is None:
         db = get_db()
 
-    ensure_bronze_indexes(db)
-
+    storage_mode = (bronze_storage or BRONZE_STORAGE).strip().lower()
     selected = tables if tables else list(BRONZE_DATASETS.keys())
-    summary = {"total_processed": 0, "tables": {}}
+
+    if storage_mode == "local":
+        mongo_tables = [name for name in selected if name in BRONZE_REFERENCE_TABLES]
+        ensure_bronze_indexes(db, tables=mongo_tables)
+        summary = {"total_processed": 0, "bronze_storage": "local", "tables": {}}
+        for name in selected:
+            if name in BRONZE_REFERENCE_TABLES:
+                stats = ingest_dataset(db, dataset_name=name, offline=offline, limit=limit)
+                stats.pop("collected_game_ids", None)
+                stats.pop("collected_club_ids", None)
+                stats.pop("collected_player_ids", None)
+                summary["tables"][name] = stats
+                summary["total_processed"] += stats["read"]
+            else:
+                file_path, source_label = get_dataset_file(name, offline=offline)
+                print(
+                    f"[bronze] local archive ready for {name}: {file_path.name} "
+                    f"(source={source_label}, skipped Mongo write)"
+                )
+                summary["tables"][name] = {
+                    "collection": BRONZE_DATASETS[name]["collection"],
+                    "source": source_label,
+                    "storage": "local",
+                    "read": 0,
+                    "written": 0,
+                    "skipped": 0,
+                }
+        return summary
+
+    ensure_bronze_indexes(db, tables=selected)
+
+    summary = {"total_processed": 0, "bronze_storage": "mongo", "tables": {}}
     valid_game_ids: set[int] = set()
     valid_club_ids: set[int] = set()
     valid_player_ids: set[int] = set()

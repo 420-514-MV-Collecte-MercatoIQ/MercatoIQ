@@ -8,6 +8,7 @@ from bronze_ingest import run_bronze_layer
 from config import (
     BACKUP_DATA_DIR,
     BRONZE_DATASETS,
+    BRONZE_STORAGE,
     GOLD_COLLECTIONS,
     SILVER_COLLECTIONS,
     get_db,
@@ -68,6 +69,12 @@ def parse_args():
         action="store_true",
         help="Drop selected layer collections before running to reclaim storage and remove stale seasons",
     )
+    parser.add_argument(
+        "--bronze-storage",
+        choices=["local", "mongo"],
+        default=BRONZE_STORAGE,
+        help="Where raw Bronze data lives: 'local' (CSV/GZ archive, Atlas-friendly) or 'mongo' (all bronze_* collections)",
+    )
     return parser.parse_args()
 
 
@@ -113,12 +120,17 @@ def main():
                 db=db,
                 offline=args.offline,
                 limit=args.limit,
+                bronze_storage=args.bronze_storage,
             )
             records_processed += bronze_stats["total_processed"]
             details["bronze"] = bronze_stats["tables"]
 
         if args.layer in ("all", "silver"):
-            silver_stats = run_silver_layer(db=db)
+            silver_stats = run_silver_layer(
+                db=db,
+                bronze_storage=args.bronze_storage,
+                offline=args.offline or args.bronze_storage == "local",
+            )
             records_processed += silver_stats["total_processed"]
             details["silver"] = silver_stats["collections"]
 

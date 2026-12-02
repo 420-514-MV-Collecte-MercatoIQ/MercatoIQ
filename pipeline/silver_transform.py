@@ -3,7 +3,19 @@ import numpy as np
 import pandas as pd
 from pymongo import ASCENDING, DESCENDING, UpdateOne
 from pymongo.errors import BulkWriteError
-from config import BRONZE_DATASETS, MIN_SEASON, SILVER_COLLECTIONS, get_db
+from bronze_ingest import (
+    _extract_int_ids,
+    iter_filtered_bronze_chunks,
+    load_filtered_bronze_df,
+)
+from config import (
+    BRONZE_DATASETS,
+    BRONZE_STORAGE,
+    MIN_SEASON,
+    SILVER_COLLECTIONS,
+    TARGET_COMPETITIONS,
+    get_db,
+)
 
 
 def ensure_silver_indexes(db):
@@ -671,12 +683,136 @@ def transform_silver_transfers(db, chunk_size: int = 5000) -> dict:
     return {"read": total_read, "written": total_written}
 
 
-def run_silver_layer(db=None) -> dict:
+def _run_silver_layer_from_local(db, offline: bool = True, chunk_size: int = 5000) -> dict:
+    """Transform local Bronze .csv.gz archives directly into Silver collections without Mongo Bronze."""
+    target_comp_ids = set(TARGET_COMPETITIONS.keys())
+    clubs_df = load_filtered_bronze_df("clubs", offline=offline)
+    top5_club_ids: set[int] = set()
+    if not clubs_df.empty and "domestic_competition_id" in clubs_df.columns:
+        top5_clubs = clubs_df[clubs_df["domestic_competition_id"].isin(target_comp_ids)]
+        top5_club_ids = _extract_int_ids(top5_clubs["club_id"])
+
+    games_df = load_filtered_bronze_df(
+        "games",
+        offline=offline,
+        usecols=["game_id", "competition_id", "season"],
+    )
+    valid_game_ids = _extract_int_ids(games_df["game_id"]) if not games_df.empty else set()
+
+    # 1. Stream transfers -> silver_transfers and collect active player_ids
+    transfers_col = db[SILVER_COLLECTIONS["transfers"]]
+    transfers_fast = transfers_col.estimated_document_count() == 0
+    tr_read = 0
+    tr_written = 0
+    valid_player_ids: set[int] = set()
+    for chunk in iter_filtered_bronze_chunks(
+        "transfers",
+        offline=offline,
+        chunk_size=chunk_size,
+        valid_club_ids=top5_club_ids,
+    ):
+        valid_player_ids.update(_extract_int_ids(chunk["player_id"]))
+        silver_df = build_silver_transfers_df(chunk)
+        docs = clean_records_for_mongo(silver_df)
+        tr_read += len(chunk)
+        tr_written += _bulk_upsert(
+            transfers_col,
+            docs,
+            key_field="transfer_id",
+            batch_size=chunk_size,
+            fast_insert=transfers_fast,
+        )
+    print(f"[silver] silver_transfers (local bronze): read={tr_read}, written={tr_written}")
+
+    # 2. Collect player_ids appearing in Top-5/UCL matches so players & valuations stay scoped
+    for chunk in iter_filtered_bronze_chunks(
+        "appearances",
+        offline=offline,
+        chunk_size=25000,
+        valid_game_ids=valid_game_ids,
+        usecols=["game_id", "competition_id", "player_id"],
+    ):
+        valid_player_ids.update(_extract_int_ids(chunk["player_id"]))
+
+    # 3. Build & write silver_players
+    players_df = load_filtered_bronze_df(
+        "players",
+        offline=offline,
+        valid_player_ids=valid_player_ids,
+    )
+    if not players_df.empty:
+        valid_player_ids.update(_extract_int_ids(players_df["player_id"]))
+    valuations_df = load_filtered_bronze_df(
+        "player_valuations",
+        offline=offline,
+        valid_player_ids=valid_player_ids,
+    )
+    players_col = db[SILVER_COLLECTIONS["players"]]
+    silver_players_df = build_silver_players_df(players_df, clubs_df, valuations_df)
+    player_docs = clean_records_for_mongo(silver_players_df)
+    p_written = _bulk_upsert(
+        players_col,
+        player_docs,
+        key_field="player_id",
+        batch_size=2000,
+        fast_insert=players_col.estimated_document_count() == 0,
+    )
+    print(
+        f"[silver] silver_players (local bronze): read={len(silver_players_df)}, written={p_written}"
+    )
+
+    players_meta_df = (
+        silver_players_df[["player_id", "date_of_birth", "position"]].copy()
+        if not silver_players_df.empty
+        else pd.DataFrame(columns=["player_id", "date_of_birth", "position"])
+    )
+
+    # 4. Stream appearances -> silver_appearances
+    app_col = db[SILVER_COLLECTIONS["appearances"]]
+    app_fast = app_col.estimated_document_count() == 0
+    app_read = 0
+    app_written = 0
+    for chunk in iter_filtered_bronze_chunks(
+        "appearances",
+        offline=offline,
+        chunk_size=chunk_size,
+        valid_game_ids=valid_game_ids,
+    ):
+        silver_df = build_silver_appearances_df(chunk, players_meta_df, games_df)
+        docs = clean_records_for_mongo(silver_df)
+        app_read += len(chunk)
+        app_written += _bulk_upsert(
+            app_col,
+            docs,
+            key_field="appearance_id",
+            batch_size=chunk_size,
+            fast_insert=app_fast,
+        )
+    print(f"[silver] silver_appearances (local bronze): read={app_read}, written={app_written}")
+
+    collections = {
+        "silver_players": {"read": len(silver_players_df), "written": p_written},
+        "silver_appearances": {"read": app_read, "written": app_written},
+        "silver_transfers": {"read": tr_read, "written": tr_written},
+    }
+    return {
+        "total_processed": len(silver_players_df) + app_read + tr_read,
+        "collections": collections,
+    }
+
+
+def run_silver_layer(
+    db=None, bronze_storage: str | None = None, offline: bool = True
+) -> dict:
     """Execute full Bronze -> Silver transformation across players, appearances, and transfers."""
     if db is None:
         db = get_db()
 
     ensure_silver_indexes(db)
+
+    storage_mode = (bronze_storage or BRONZE_STORAGE).strip().lower()
+    if storage_mode == "local":
+        return _run_silver_layer_from_local(db, offline=offline)
 
     players_stats = transform_silver_players(db)
     appearances_stats = transform_silver_appearances(db)
