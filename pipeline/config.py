@@ -13,15 +13,22 @@ MONGO_URI = os.getenv(
 )
 MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "mercatoiq")
 # Bronze storage mode:
-# - "local": keep raw .csv.gz archives on disk (or object storage) and only write tiny reference
-#   tables (bronze_competitions, bronze_clubs) + Silver + Gold to MongoDB (fits 2015–2026 on Atlas M0).
+# - "r2": store raw Bronze .csv.gz archives in Cloudflare R2 (10 GB free) and write only tiny
+#   reference tables (bronze_competitions, bronze_clubs) + full 2012-2026 Silver + Gold to MongoDB.
+# - "local": keep raw .csv.gz archives on local disk + reference tables + Silver + Gold in MongoDB.
 # - "mongo": persist all 8 raw bronze_* collections in MongoDB (best for local Docker MongoDB).
 BRONZE_STORAGE = os.getenv("PIPELINE_BRONZE_STORAGE", "local").strip().lower()
 BRONZE_REFERENCE_TABLES = ("competitions", "clubs")
 
-# Default to 2015 (11 full aligned seasons, ~390 MB Silver+Gold on Atlas M0 in local Bronze mode);
-# set PIPELINE_MIN_SEASON=2012 on local Docker MongoDB for the full historical archive.
-MIN_SEASON = int(os.getenv("PIPELINE_MIN_SEASON", "2015"))
+# Default to 2012 (full historical Top-5/UCL archive; ~361 MB Silver+Gold in Atlas M0 with local/r2 Bronze).
+MIN_SEASON = int(os.getenv("PIPELINE_MIN_SEASON", "2012"))
+
+# Optional Cloudflare R2 object storage (S3-compatible) for the Bronze layer
+R2_ENDPOINT_URL = os.getenv("R2_ENDPOINT_URL", "").strip()
+R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "").strip()
+R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "").strip()
+R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "").strip()
+R2_BRONZE_PREFIX = os.getenv("R2_BRONZE_PREFIX", "bronze").strip()
 
 BACKUP_DATA_DIR = Path(
     os.getenv("PIPELINE_BACKUP_DIR", str(Path(__file__).resolve().parent / "backup_data"))

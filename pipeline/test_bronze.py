@@ -1,4 +1,5 @@
 import math
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -11,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bronze_ingest
 import downloader
+import r2_storage
 import run_pipeline
 
 
@@ -71,8 +73,13 @@ class TestBronzeIngestion(unittest.TestCase):
 
     def test_offline_mode_raises_if_no_backup(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            with self.assertRaises(FileNotFoundError):
-                downloader.get_dataset_file("clubs", backup_dir=Path(tmpdir), offline=True)
+            with (
+                patch.object(downloader, "is_r2_configured", return_value=False),
+                self.assertRaises(FileNotFoundError),
+            ):
+                downloader.get_dataset_file(
+                    "clubs", backup_dir=Path(tmpdir), offline=True
+                )
 
     def test_filter_chunk_appearances_uses_valid_game_ids(self):
         df = pd.DataFrame(
@@ -164,6 +171,132 @@ class TestBronzeIngestion(unittest.TestCase):
         self.assertEqual(ingested_tables, ["competitions", "clubs"])
         self.assertEqual(summary["tables"]["appearances"]["storage"], "local")
         self.assertEqual(summary["tables"]["appearances"]["written"], 0)
+
+    def test_r2_storage_key_upload_and_download(self):
+        r2_env = {
+            "R2_ENDPOINT_URL": "https://example.r2.cloudflarestorage.com",
+            "R2_ACCESS_KEY_ID": "test-key",
+            "R2_SECRET_ACCESS_KEY": "test-secret",
+            "R2_BUCKET_NAME": "mercato-iq",
+            "R2_BRONZE_PREFIX": "bronze",
+        }
+        with patch.dict(os.environ, r2_env, clear=False):
+            self.assertTrue(r2_storage.is_r2_configured())
+            self.assertEqual(
+                r2_storage.r2_object_key("clubs.csv.gz"), "bronze/clubs.csv.gz"
+            )
+            self.assertEqual(
+                r2_storage.r2_object_key("/clubs.csv.gz", prefix=""), "clubs.csv.gz"
+            )
+
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp_path = Path(tmpdir)
+                src_file = tmp_path / "clubs.csv.gz"
+                src_file.write_bytes(b"gz-bytes")
+
+                mock_s3 = MagicMock()
+                uri = r2_storage.upload_bronze_file(src_file, "clubs", client=mock_s3)
+                self.assertEqual(uri, "r2://mercato-iq/bronze/clubs.csv.gz")
+                mock_s3.upload_file.assert_called_once_with(
+                    str(src_file), "mercato-iq", "bronze/clubs.csv.gz"
+                )
+
+                dest_dir = tmp_path / "dest"
+
+                def fake_download(bucket, key, filename):
+                    Path(filename).write_bytes(b"downloaded-gz")
+
+                mock_s3.download_file.side_effect = fake_download
+                out_path = r2_storage.download_bronze_file(
+                    "clubs", dest_dir=dest_dir, client=mock_s3
+                )
+                self.assertEqual(out_path, dest_dir / "clubs.csv.gz")
+                self.assertEqual(out_path.read_bytes(), b"downloaded-gz")
+
+    def test_run_bronze_layer_r2_mode_uploads_all_and_writes_only_reference_tables(self):
+        mock_db = MagicMock()
+        ingested_tables = []
+        uploaded = []
+
+        def fake_ingest(db, dataset_name, **kwargs):
+            ingested_tables.append(dataset_name)
+            return {
+                "collection": f"bronze_{dataset_name}",
+                "source": "local_backup",
+                "file_path": f"{dataset_name}.csv.gz",
+                "read": 1,
+                "written": 1,
+                "skipped": 0,
+                "collected_game_ids": set(),
+                "collected_club_ids": set(),
+                "collected_player_ids": set(),
+            }
+
+        def fake_upload(local_path, dataset_name):
+            uploaded.append(dataset_name)
+            return f"r2://mercato-iq/bronze/{dataset_name}.csv.gz"
+
+        with (
+            patch.object(bronze_ingest, "ingest_dataset", side_effect=fake_ingest),
+            patch.object(
+                bronze_ingest,
+                "get_dataset_file",
+                side_effect=lambda name, offline=False: (
+                    Path(f"{name}.csv.gz"),
+                    "local_backup",
+                ),
+            ),
+            patch.object(
+                bronze_ingest, "upload_bronze_file", side_effect=fake_upload
+            ),
+        ):
+            summary = bronze_ingest.run_bronze_layer(
+                db=mock_db, offline=True, bronze_storage="r2"
+            )
+
+        self.assertEqual(summary["bronze_storage"], "r2")
+        self.assertEqual(ingested_tables, ["competitions", "clubs"])
+        self.assertEqual(
+            uploaded,
+            [
+                "competitions",
+                "clubs",
+                "games",
+                "appearances",
+                "game_events",
+                "transfers",
+                "players",
+                "player_valuations",
+            ],
+        )
+        self.assertEqual(summary["tables"]["clubs"]["storage"], "r2")
+        self.assertEqual(
+            summary["tables"]["clubs"]["r2_uri"],
+            "r2://mercato-iq/bronze/clubs.csv.gz",
+        )
+        self.assertEqual(summary["tables"]["appearances"]["written"], 0)
+        self.assertEqual(
+            summary["tables"]["appearances"]["r2_uri"],
+            "r2://mercato-iq/bronze/appearances.csv.gz",
+        )
+
+    def test_offline_mode_falls_back_to_r2_when_local_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            downloaded = tmp_path / "clubs.csv.gz"
+            with (
+                patch.object(downloader, "is_r2_configured", return_value=True),
+                patch.object(
+                    downloader, "download_bronze_file", return_value=downloaded
+                ) as mock_dl,
+            ):
+                path, source = downloader.get_dataset_file(
+                    "clubs", backup_dir=tmp_path, offline=True
+                )
+
+            self.assertEqual(path, downloaded)
+            self.assertEqual(source, "r2_bronze")
+            mock_dl.assert_called_once_with("clubs", dest_dir=tmp_path)
 
 
 if __name__ == "__main__":

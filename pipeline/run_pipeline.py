@@ -71,9 +71,9 @@ def parse_args():
     )
     parser.add_argument(
         "--bronze-storage",
-        choices=["local", "mongo"],
+        choices=["local", "r2", "mongo"],
         default=BRONZE_STORAGE,
-        help="Where raw Bronze data lives: 'local' (CSV/GZ archive, Atlas-friendly) or 'mongo' (all bronze_* collections)",
+        help="Where raw Bronze data lives: 'r2' (Cloudflare R2 + Mongo ref tables), 'local' (disk archives), or 'mongo' (all bronze_* collections)",
     )
     return parser.parse_args()
 
@@ -129,7 +129,7 @@ def main():
             silver_stats = run_silver_layer(
                 db=db,
                 bronze_storage=args.bronze_storage,
-                offline=args.offline or args.bronze_storage == "local",
+                offline=args.offline or args.bronze_storage in ("local", "r2"),
             )
             records_processed += silver_stats["total_processed"]
             details["silver"] = silver_stats["collections"]

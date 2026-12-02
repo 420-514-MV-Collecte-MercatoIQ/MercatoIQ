@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import math
+from pathlib import Path
 import pandas as pd
 from pymongo import ASCENDING, UpdateOne
 from pymongo.errors import BulkWriteError
@@ -12,6 +13,7 @@ from config import (
     get_db,
 )
 from downloader import get_dataset_file
+from r2_storage import upload_bronze_file
 
 
 # minimum columns expected in each raw file so we catch broken csvs early
@@ -283,6 +285,7 @@ def ingest_dataset(
     return {
         "collection": meta["collection"],
         "source": source_label,
+        "file_path": str(file_path),
         "read": total_read,
         "written": total_upserted,
         "skipped": skipped,
@@ -366,32 +369,45 @@ def run_bronze_layer(
     storage_mode = (bronze_storage or BRONZE_STORAGE).strip().lower()
     selected = tables if tables else list(BRONZE_DATASETS.keys())
 
-    if storage_mode == "local":
+    if storage_mode in ("local", "r2"):
         mongo_tables = [name for name in selected if name in BRONZE_REFERENCE_TABLES]
         ensure_bronze_indexes(db, tables=mongo_tables)
-        summary = {"total_processed": 0, "bronze_storage": "local", "tables": {}}
+        summary = {"total_processed": 0, "bronze_storage": storage_mode, "tables": {}}
         for name in selected:
             if name in BRONZE_REFERENCE_TABLES:
                 stats = ingest_dataset(db, dataset_name=name, offline=offline, limit=limit)
                 stats.pop("collected_game_ids", None)
                 stats.pop("collected_club_ids", None)
                 stats.pop("collected_player_ids", None)
+                resolved_path = stats.pop("file_path", None)
+                if storage_mode == "r2":
+                    upload_path = (
+                        Path(resolved_path)
+                        if resolved_path
+                        else get_dataset_file(name, offline=offline)[0]
+                    )
+                    stats["storage"] = "r2"
+                    stats["r2_uri"] = upload_bronze_file(upload_path, name)
                 summary["tables"][name] = stats
                 summary["total_processed"] += stats["read"]
             else:
                 file_path, source_label = get_dataset_file(name, offline=offline)
-                print(
-                    f"[bronze] local archive ready for {name}: {file_path.name} "
-                    f"(source={source_label}, skipped Mongo write)"
-                )
-                summary["tables"][name] = {
+                table_entry = {
                     "collection": BRONZE_DATASETS[name]["collection"],
                     "source": source_label,
-                    "storage": "local",
+                    "storage": storage_mode,
                     "read": 0,
                     "written": 0,
                     "skipped": 0,
                 }
+                if storage_mode == "r2":
+                    table_entry["r2_uri"] = upload_bronze_file(file_path, name)
+                else:
+                    print(
+                        f"[bronze] local archive ready for {name}: {file_path.name} "
+                        f"(source={source_label}, skipped Mongo write)"
+                    )
+                summary["tables"][name] = table_entry
         return summary
 
     ensure_bronze_indexes(db, tables=selected)
@@ -422,10 +438,11 @@ def run_bronze_layer(
         elif name in ("appearances", "transfers", "players"):
             valid_player_ids.update(stats["collected_player_ids"])
 
-        # don't dump huge sets into pipeline_logs
+        # don't dump huge sets or local paths into pipeline_logs
         stats.pop("collected_game_ids", None)
         stats.pop("collected_club_ids", None)
         stats.pop("collected_player_ids", None)
+        stats.pop("file_path", None)
         summary["tables"][name] = stats
         summary["total_processed"] += stats["read"]
 

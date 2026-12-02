@@ -811,7 +811,7 @@ def run_silver_layer(
     ensure_silver_indexes(db)
 
     storage_mode = (bronze_storage or BRONZE_STORAGE).strip().lower()
-    if storage_mode == "local":
+    if storage_mode in ("local", "r2"):
         return _run_silver_layer_from_local(db, offline=offline)
 
     players_stats = transform_silver_players(db)
