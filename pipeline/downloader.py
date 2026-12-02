@@ -1,6 +1,7 @@
 from pathlib import Path
 import requests
 from config import BACKUP_DATA_DIR, BRONZE_DATASETS, TRANSFERMARKT_CDN_BASE
+from r2_storage import download_bronze_file, is_r2_configured
 
 
 def find_local_backup(name: str, backup_dir: Path = BACKUP_DATA_DIR):
@@ -62,12 +63,21 @@ def get_dataset_file(name: str, backup_dir: Path = BACKUP_DATA_DIR, offline: boo
 
     if offline:
         local = find_local_backup(name, backup_dir)
-        if not local:
-            raise FileNotFoundError(
-                f"Offline mode enabled but no local backup found for '{name}' in {backup_dir}"
-            )
-        print(f"[downloader] offline mode -> using {local.name}")
-        return local, "local_backup"
+        if local:
+            print(f"[downloader] offline mode -> using {local.name}")
+            return local, "local_backup"
+        if is_r2_configured():
+            try:
+                path = download_bronze_file(name, dest_dir=backup_dir)
+                return path, "r2_bronze"
+            except Exception as r2_err:
+                raise FileNotFoundError(
+                    f"Offline mode enabled; no local backup in {backup_dir} "
+                    f"and R2 download failed for '{name}': {r2_err}"
+                ) from r2_err
+        raise FileNotFoundError(
+            f"Offline mode enabled but no local backup found for '{name}' in {backup_dir}"
+        )
 
     try:
         path = download_dataset(name, dest_dir=backup_dir)
@@ -78,6 +88,12 @@ def get_dataset_file(name: str, backup_dir: Path = BACKUP_DATA_DIR, offline: boo
         if local:
             print(f"[downloader] failover -> using local backup {local.name}")
             return local, "local_backup"
+        if is_r2_configured():
+            try:
+                path = download_bronze_file(name, dest_dir=backup_dir)
+                return path, "r2_bronze"
+            except Exception as r2_err:
+                print(f"[downloader] warn: R2 failover failed for '{name}' ({r2_err})")
         raise FileNotFoundError(
             f"CDN failed for '{name}' and no fallback file exists in {backup_dir}"
         ) from err

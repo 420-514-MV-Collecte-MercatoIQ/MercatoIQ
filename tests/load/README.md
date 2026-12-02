@@ -5,7 +5,7 @@ Benchmarks des endpoints Gold (`/analytics/*`), Silver paginés (`/players`, `/t
 ## Exécution
 
 ```bash
-# 1. Démarrer MongoDB + Redis (racine du monorepo)
+# 1. Démarrer MongoDB + Redis (ou configurer Atlas + Upstash dans backend/.env)
 docker compose up -d
 
 # 2. Démarrer l'API en mode production (relever THROTTLE_LIMIT pour éviter les 429 à 100 req/min)
@@ -17,35 +17,36 @@ k6 run --summary-export=tests/load/summary-redis.json tests/load/k6-analytics.js
 
 ## Seuils SLA
 
-| Métrique | Cible | Statut (avec Redis) |
+| Métrique | Cible | Statut (Atlas + Redis) |
 | :--- | :---: | :---: |
-| Taux d'erreur (`http_req_failed`) | `< 1 %` | ✅ `0,0026 %` |
-| `p95` Gold Analytics | `< 350 ms` | ✅ `20,82 ms` |
-| `p95` lectures Silver | `< 500 ms` | ✅ `13,63 ms` |
-| `p99` global | `< 1200 ms` | ✅ `≤ 83,62 ms` *(max)* |
+| Taux d'erreur (`http_req_failed`) | `< 1 %` | ✅ `0,0034 %` |
+| `p95` Gold Analytics | `< 350 ms` | ✅ `42,37 ms` |
+| `p95` lectures Silver | `< 500 ms` | ✅ `49,14 ms` |
+| `p99` global | `< 1200 ms` | ✅ `≤ 675,49 ms` *(max)* |
 
-## Comparatif MongoDB vs Redis 7
+## Comparatif MongoDB Atlas vs Redis (`2012–2026` complet)
 
-*40 VUs max sur `1m25s` · `202 914` docs Bronze · `35 000` docs Silver/collection · `8 232` docs Gold (`k6 v0.55.0`)*
+*40 VUs max sur `1m25s` · `864 564` docs Atlas (`802` réf. Bronze · `824 442` Silver · `39 311` Gold) + `4 140 253` lignes Bronze sur Cloudflare R2 (`k6`)*
 
-| Métrique | MongoDB seul (`REDIS_PORT=6399`) | MongoDB + Redis 7 (`BACK-05`) | Écart avec Redis |
+| Métrique | MongoDB Atlas seul (`REDIS_PORT=6399`) | MongoDB Atlas + Redis (`BACK-05`) | Écart avec Redis |
 | :--- | :---: | :---: | :---: |
-| **Requêtes totales** | `24 506` | `38 762` | **`+58,2 %`** |
-| **Débit** | `287,72 req/s` | **`454,25 req/s`** | **`+57,9 %`** |
-| **Latence moyenne** | `35,03 ms` | **`8,12 ms`** | **`-76,8 %`** |
-| **Latence p50 (médiane)** | `22,88 ms` | **`6,70 ms`** | **`-70,7 %`** |
-| **Latence p95 (globale)** | `108,52 ms` | **`20,82 ms`** | **`-80,8 %`** |
-| **Latence p95 (Gold Analytics)** | `132,35 ms` | **`20,82 ms`** | **`-84,3 %`** *(6,4×)* |
-| **Latence p95 (lectures Silver)** | `95,62 ms` | **`13,63 ms`** | **`-85,7 %`** *(7,0×)* |
-| **Latence max** | `334,64 ms` | **`83,62 ms`** | **`-75,0 %`** |
-| **Taux d'erreur** | `0,0041 %` (`1/24506`)* | **`0,0026 %`** (`1/38762`)* | `0` erreur applicative |
+| **Requêtes totales** | `3 338` | **`29 602`** | **`+786,8 %`** *(8,9×)* |
+| **Débit** | `38,82 req/s` | **`346,08 req/s`** | **`+791,5 %`** *(8,9×)* |
+| **Latence moyenne** | `523,74 ms` | **`22,57 ms`** | **`-95,7 %`** *(23,2×)* |
+| **Latence p50 (médiane)** | `111,75 ms` | **`21,13 ms`** | **`-81,1 %`** |
+| **Latence p95 (globale)** | `2 650,57 ms` ❌ | **`41,94 ms`** ✅ | **`-98,4 %`** *(63,2×)* |
+| **Latence p95 (Gold Analytics)** | `2 767,18 ms` ❌ | **`42,37 ms`** ✅ | **`-98,5 %`** *(65,3×)* |
+| **Latence p95 (lectures Silver)** | `966,61 ms` ❌ | **`49,14 ms`** ✅ | **`-94,9 %`** *(19,7×)* |
+| **Latence max** | `4 198,23 ms` | **`675,49 ms`** | **`-83,9 %`** |
+| **Taux d'erreur** | `0,0300 %` (`1/3338`)* | **`0,0034 %` (`1/29602`)*** | `0` erreur applicative |
 
-*\*L'unique requête non-200 est la sonde initiale `POST /auth/login` dans `setup()` avant création du compte de test (`checks` : `100 %` sur `77 520` assertions).*
+*\*L'unique requête non-200 est la sonde initiale `POST /auth/login` dans `setup()` avant création du compte de test (`checks` : `100 %` sur `59 200` assertions avec Redis).*
 
 ## Interprétation
 
-- **Gains de latence (`p95`) :** **-84,3 %** sur Gold et **-85,7 %** sur Silver — Redis (TTL `300s`) sert les lectures répétées en mémoire sans re-exécuter les `find()` / `countDocuments()` MongoDB.
-- **Gain de débit (`+57,9 %`) :** la baisse de latence réduit la durée d'itération (`~460 ms` → `367,8 ms` avec `sleep(0.3)`), permettant aux mêmes 40 VUs de traiter `4 845` itérations au lieu de `3 063`.
-- **Résilience :** lorsque Redis est inaccessible (`REDIS_PORT=6399`), `RedisCacheService` bascule proprement sur MongoDB sans aucune erreur applicative.
+- **Impact critique sur MongoDB Atlas (jeu complet `2012–2026`) :** sans cache, les `40` VUs dépassent les seuils SLA (`p95 = 2,77 s` sur Gold, `966,6 ms` sur Silver) à cause du volume accru (`~5×` plus de docs Gold et `22×` plus d'apparances Silver vs le jeu plafonné initial) et de la latence réseau Atlas M0.
+- **Gains de latence (`p95`) avec Redis :** **`-98,5 %`** (`65,3×`) sur Gold (`2,77 s` → `42,37 ms`) et **`-94,9 %`** (`19,7×`) sur Silver (`966,61 ms` → `49,14 ms`), faisant repasser **100 %** des seuils SLA largement au vert.
+- **Gain de débit (`+791,5 %`) :** la baisse de latence moyenne (`523,74 ms` → `22,57 ms`) réduit l'itération de `4,49 s` à `482,9 ms` (`sleep(0.3)` inclus), permettant aux mêmes `40` VUs de traiter **`3 700` itérations** au lieu de `417`.
+- **Résilience :** lorsque Redis est inaccessible (`REDIS_PORT=6399`), `RedisCacheService` bascule proprement sur MongoDB Atlas sans aucune erreur applicative (`100 %` de checks HTTP `200`).
 
 > **Artefacts :** [`summary-no-redis.json`](summary-no-redis.json) · [`summary-redis.json`](summary-redis.json) *(`setup_data.token` caviardé)*
