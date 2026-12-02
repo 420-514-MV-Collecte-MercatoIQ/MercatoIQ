@@ -1,296 +1,296 @@
 {
-    "metrics": {
-        "http_req_blocked": {
-            "avg": 0.006721082761467379,
-            "min": 0.000632,
-            "med": 0.003139,
-            "max": 3.116108,
-            "p(90)": 0.014672800000000003,
-            "p(95)": 0.019585949999999998
-        },
-        "iterations": {
-            "count": 4845,
-            "rate": 56.77825845994224
-        },
-        "http_req_duration{expected_response:true}": {
-            "avg": 8.12136165622661,
-            "min": 0.154264,
-            "med": 6.703386,
-            "max": 83.61837,
-            "p(90)": 15.424696,
-            "p(95)": 20.816686
-        },
-        "http_req_receiving": {
-            "min": 0.009744,
-            "med": 0.0417365,
-            "max": 15.424347,
-            "p(90)": 0.16094010000000003,
-            "p(95)": 0.23758389999999957,
-            "avg": 0.07125856766936696
-        },
-        "http_req_failed": {
-            "passes": 1,
-            "fails": 38761,
-            "thresholds": {
-                "rate<0.01": false
-            },
-            "value": 2.5798462411640265e-05
-        },
-        "http_req_connecting": {
-            "min": 0,
-            "med": 0,
-            "max": 1.126779,
-            "p(90)": 0,
-            "p(95)": 0,
-            "avg": 0.00052649048036737
-        },
-        "http_reqs": {
-            "count": 38762,
-            "rate": 454.2495055571272
-        },
-        "http_req_duration": {
-            "p(95)": 20.81704035,
-            "avg": 8.123153110675394,
-            "min": 0.154264,
-            "med": 6.703609999999999,
-            "max": 83.61837,
-            "p(90)": 15.427827100000005,
-            "thresholds": {
-                "p(95)<500": false,
-                "p(99)<1200": false
-            }
-        },
-        "data_sent": {
-            "count": 14302903,
-            "rate": 167614.8448424114
-        },
-        "http_req_duration{endpoint:silver}": {
-            "avg": 6.731783375438583,
-            "min": 0.499496,
-            "med": 6.220159499999999,
-            "max": 48.050697,
-            "p(90)": 11.723867600000002,
-            "p(95)": 13.626531949999992,
-            "thresholds": {
-                "p(95)<500": false
-            }
-        },
-        "data_received": {
-            "count": 198084641,
-            "rate": 2321341.7840336165
-        },
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {
+      "Health": {
+        "name": "Health",
+        "path": "::Health",
+        "id": "087575d619a6bec7b96caf45fac08f7b",
+        "groups": {},
         "checks": {
-            "passes": 77520,
+          "GET /health: status 200": {
+            "name": "GET /health: status 200",
+            "path": "::Health::GET /health: status 200",
+            "id": "9acb68e9889c6cd5bc62468d4ace1516",
+            "passes": 3700,
+            "fails": 0
+          },
+          "GET /health: valid json": {
+            "name": "GET /health: valid json",
+            "path": "::Health::GET /health: valid json",
+            "id": "a450e79392d22cdc42288fb708168eb4",
+            "passes": 3700,
+            "fails": 0
+          }
+        }
+      },
+      "Gold Analytics Endpoints": {
+        "name": "Gold Analytics Endpoints",
+        "path": "::Gold Analytics Endpoints",
+        "id": "65f88e2737e32816d0d59e1e0507e2e6",
+        "groups": {},
+        "checks": {
+          "GET /analytics/kpis: status 200": {
+            "name": "GET /analytics/kpis: status 200",
+            "path": "::Gold Analytics Endpoints::GET /analytics/kpis: status 200",
+            "id": "23a474f5ee33bc649b2eaadc4a49810c",
+            "passes": 3700,
+            "fails": 0
+          },
+          "GET /analytics/kpis: valid json": {
+            "passes": 3700,
             "fails": 0,
-            "value": 1
-        },
-        "http_req_duration{endpoint:analytics}": {
-            "med": 6.987215,
-            "max": 83.61837,
-            "p(90)": 15.722328400000007,
-            "p(95)": 20.820800399999996,
-            "avg": 8.38579577741996,
-            "min": 0.376942,
-            "thresholds": {
-                "p(95)<350": false
-            }
-        },
-        "iteration_duration": {
-            "avg": 367.80011323137256,
-            "min": 304.928367,
-            "med": 365.596779,
-            "max": 470.787105,
-            "p(90)": 411.17962100000005,
-            "p(95)": 421.8577286
-        },
-        "http_req_tls_handshaking": {
-            "p(90)": 0,
-            "p(95)": 0,
-            "avg": 0,
-            "min": 0,
-            "med": 0,
-            "max": 0
-        },
-        "http_req_waiting": {
-            "p(95)": 20.68627224999998,
-            "avg": 8.029873309994265,
-            "min": 0.132168,
-            "med": 6.6155930000000005,
-            "max": 83.237877,
-            "p(90)": 15.307439800000003
-        },
-        "vus": {
-            "value": 1,
-            "min": 1,
-            "max": 39
-        },
-        "http_req_sending": {
-            "avg": 0.02202123301171267,
-            "min": 0.002229,
-            "med": 0.009866,
-            "max": 7.225433,
-            "p(90)": 0.0509389,
-            "p(95)": 0.06815374999999975
-        },
-        "group_duration": {
-            "p(95)": 66.08460299999997,
-            "avg": 22.405716358307465,
-            "min": 0.20352,
-            "med": 15.751211,
-            "max": 135.510714,
-            "p(90)": 52.09560920000002
-        },
-        "vus_max": {
-            "value": 40,
-            "min": 40,
-            "max": 40
+            "name": "GET /analytics/kpis: valid json",
+            "path": "::Gold Analytics Endpoints::GET /analytics/kpis: valid json",
+            "id": "41ad17456c99722ee869ec5bd63eb912"
+          },
+          "GET /analytics/club-roi: status 200": {
+            "name": "GET /analytics/club-roi: status 200",
+            "path": "::Gold Analytics Endpoints::GET /analytics/club-roi: status 200",
+            "id": "e128adb974f26541d6271233c8d0fb4e",
+            "passes": 3700,
+            "fails": 0
+          },
+          "GET /analytics/club-roi: valid json": {
+            "name": "GET /analytics/club-roi: valid json",
+            "path": "::Gold Analytics Endpoints::GET /analytics/club-roi: valid json",
+            "id": "e770e713fda616315d439dd19e00c6c4",
+            "passes": 3700,
+            "fails": 0
+          },
+          "GET /analytics/scouting-u23: status 200": {
+            "path": "::Gold Analytics Endpoints::GET /analytics/scouting-u23: status 200",
+            "id": "bbd5bd3eab8f8a85eb01a1249422db1c",
+            "passes": 3700,
+            "fails": 0,
+            "name": "GET /analytics/scouting-u23: status 200"
+          },
+          "GET /analytics/scouting-u23: valid json": {
+            "fails": 0,
+            "name": "GET /analytics/scouting-u23: valid json",
+            "path": "::Gold Analytics Endpoints::GET /analytics/scouting-u23: valid json",
+            "id": "60ee7b766502ee1014e9da07cb493ff2",
+            "passes": 3700
+          },
+          "GET /analytics/ucl-vs-domestic: status 200": {
+            "path": "::Gold Analytics Endpoints::GET /analytics/ucl-vs-domestic: status 200",
+            "id": "82b5f2b28c44c2b94bedf24507ccda4b",
+            "passes": 3700,
+            "fails": 0,
+            "name": "GET /analytics/ucl-vs-domestic: status 200"
+          },
+          "GET /analytics/ucl-vs-domestic: valid json": {
+            "passes": 3700,
+            "fails": 0,
+            "name": "GET /analytics/ucl-vs-domestic: valid json",
+            "path": "::Gold Analytics Endpoints::GET /analytics/ucl-vs-domestic: valid json",
+            "id": "738f5f8255c79c90458dc3a72671b259"
+          },
+          "GET /analytics/super-subs: status 200": {
+            "fails": 0,
+            "name": "GET /analytics/super-subs: status 200",
+            "path": "::Gold Analytics Endpoints::GET /analytics/super-subs: status 200",
+            "id": "fe27dd490ad07f099a06b406747d6045",
+            "passes": 3700
+          },
+          "GET /analytics/super-subs: valid json": {
+            "path": "::Gold Analytics Endpoints::GET /analytics/super-subs: valid json",
+            "id": "e3e8114442716902bf9ce0831ef2e8c8",
+            "passes": 3700,
+            "fails": 0,
+            "name": "GET /analytics/super-subs: valid json"
+          }
         }
-    },
-    "setup_data": {
-        "token": "<redacted>"
-    },
-    "root_group": {
-        "checks": {},
-        "name": "",
-        "path": "",
-        "id": "d41d8cd98f00b204e9800998ecf8427e",
-        "groups": {
-            "Health": {
-                "path": "::Health",
-                "id": "087575d619a6bec7b96caf45fac08f7b",
-                "groups": {},
-                "checks": {
-                    "GET /health: status 200": {
-                        "name": "GET /health: status 200",
-                        "path": "::Health::GET /health: status 200",
-                        "id": "9acb68e9889c6cd5bc62468d4ace1516",
-                        "passes": 4845,
-                        "fails": 0
-                    },
-                    "GET /health: valid json": {
-                        "name": "GET /health: valid json",
-                        "path": "::Health::GET /health: valid json",
-                        "id": "a450e79392d22cdc42288fb708168eb4",
-                        "passes": 4845,
-                        "fails": 0
-                    }
-                },
-                "name": "Health"
-            },
-            "Gold Analytics Endpoints": {
-                "groups": {},
-                "checks": {
-                    "GET /analytics/kpis: status 200": {
-                        "name": "GET /analytics/kpis: status 200",
-                        "path": "::Gold Analytics Endpoints::GET /analytics/kpis: status 200",
-                        "id": "23a474f5ee33bc649b2eaadc4a49810c",
-                        "passes": 4845,
-                        "fails": 0
-                    },
-                    "GET /analytics/kpis: valid json": {
-                        "name": "GET /analytics/kpis: valid json",
-                        "path": "::Gold Analytics Endpoints::GET /analytics/kpis: valid json",
-                        "id": "41ad17456c99722ee869ec5bd63eb912",
-                        "passes": 4845,
-                        "fails": 0
-                    },
-                    "GET /analytics/club-roi: status 200": {
-                        "id": "e128adb974f26541d6271233c8d0fb4e",
-                        "passes": 4845,
-                        "fails": 0,
-                        "name": "GET /analytics/club-roi: status 200",
-                        "path": "::Gold Analytics Endpoints::GET /analytics/club-roi: status 200"
-                    },
-                    "GET /analytics/club-roi: valid json": {
-                        "name": "GET /analytics/club-roi: valid json",
-                        "path": "::Gold Analytics Endpoints::GET /analytics/club-roi: valid json",
-                        "id": "e770e713fda616315d439dd19e00c6c4",
-                        "passes": 4845,
-                        "fails": 0
-                    },
-                    "GET /analytics/scouting-u23: status 200": {
-                        "passes": 4845,
-                        "fails": 0,
-                        "name": "GET /analytics/scouting-u23: status 200",
-                        "path": "::Gold Analytics Endpoints::GET /analytics/scouting-u23: status 200",
-                        "id": "bbd5bd3eab8f8a85eb01a1249422db1c"
-                    },
-                    "GET /analytics/scouting-u23: valid json": {
-                        "name": "GET /analytics/scouting-u23: valid json",
-                        "path": "::Gold Analytics Endpoints::GET /analytics/scouting-u23: valid json",
-                        "id": "60ee7b766502ee1014e9da07cb493ff2",
-                        "passes": 4845,
-                        "fails": 0
-                    },
-                    "GET /analytics/ucl-vs-domestic: status 200": {
-                        "id": "82b5f2b28c44c2b94bedf24507ccda4b",
-                        "passes": 4845,
-                        "fails": 0,
-                        "name": "GET /analytics/ucl-vs-domestic: status 200",
-                        "path": "::Gold Analytics Endpoints::GET /analytics/ucl-vs-domestic: status 200"
-                    },
-                    "GET /analytics/ucl-vs-domestic: valid json": {
-                        "fails": 0,
-                        "name": "GET /analytics/ucl-vs-domestic: valid json",
-                        "path": "::Gold Analytics Endpoints::GET /analytics/ucl-vs-domestic: valid json",
-                        "id": "738f5f8255c79c90458dc3a72671b259",
-                        "passes": 4845
-                    },
-                    "GET /analytics/super-subs: status 200": {
-                        "path": "::Gold Analytics Endpoints::GET /analytics/super-subs: status 200",
-                        "id": "fe27dd490ad07f099a06b406747d6045",
-                        "passes": 4845,
-                        "fails": 0,
-                        "name": "GET /analytics/super-subs: status 200"
-                    },
-                    "GET /analytics/super-subs: valid json": {
-                        "path": "::Gold Analytics Endpoints::GET /analytics/super-subs: valid json",
-                        "id": "e3e8114442716902bf9ce0831ef2e8c8",
-                        "passes": 4845,
-                        "fails": 0,
-                        "name": "GET /analytics/super-subs: valid json"
-                    }
-                },
-                "name": "Gold Analytics Endpoints",
-                "path": "::Gold Analytics Endpoints",
-                "id": "65f88e2737e32816d0d59e1e0507e2e6"
-            },
-            "Silver Paginated Endpoints": {
-                "name": "Silver Paginated Endpoints",
-                "path": "::Silver Paginated Endpoints",
-                "id": "72f0805afe42824755dbba663d4bd5c2",
-                "groups": {},
-                "checks": {
-                    "GET /players: status 200": {
-                        "fails": 0,
-                        "name": "GET /players: status 200",
-                        "path": "::Silver Paginated Endpoints::GET /players: status 200",
-                        "id": "a9ebebc02e2aceff92c7601f25874dde",
-                        "passes": 4845
-                    },
-                    "GET /players: valid json": {
-                        "name": "GET /players: valid json",
-                        "path": "::Silver Paginated Endpoints::GET /players: valid json",
-                        "id": "5491489b448e089d0ff13cd9ff90bd8b",
-                        "passes": 4845,
-                        "fails": 0
-                    },
-                    "GET /transfers: status 200": {
-                        "name": "GET /transfers: status 200",
-                        "path": "::Silver Paginated Endpoints::GET /transfers: status 200",
-                        "id": "67805ca73fa7abac9772bcc9a3f6721a",
-                        "passes": 4845,
-                        "fails": 0
-                    },
-                    "GET /transfers: valid json": {
-                        "name": "GET /transfers: valid json",
-                        "path": "::Silver Paginated Endpoints::GET /transfers: valid json",
-                        "id": "1ad6ae1a2d3ded889c5ace23b81c6268",
-                        "passes": 4845,
-                        "fails": 0
-                    }
-                }
-            }
+      },
+      "Silver Paginated Endpoints": {
+        "name": "Silver Paginated Endpoints",
+        "path": "::Silver Paginated Endpoints",
+        "id": "72f0805afe42824755dbba663d4bd5c2",
+        "groups": {},
+        "checks": {
+          "GET /players: status 200": {
+            "name": "GET /players: status 200",
+            "path": "::Silver Paginated Endpoints::GET /players: status 200",
+            "id": "a9ebebc02e2aceff92c7601f25874dde",
+            "passes": 3700,
+            "fails": 0
+          },
+          "GET /players: valid json": {
+            "fails": 0,
+            "name": "GET /players: valid json",
+            "path": "::Silver Paginated Endpoints::GET /players: valid json",
+            "id": "5491489b448e089d0ff13cd9ff90bd8b",
+            "passes": 3700
+          },
+          "GET /transfers: status 200": {
+            "passes": 3700,
+            "fails": 0,
+            "name": "GET /transfers: status 200",
+            "path": "::Silver Paginated Endpoints::GET /transfers: status 200",
+            "id": "67805ca73fa7abac9772bcc9a3f6721a"
+          },
+          "GET /transfers: valid json": {
+            "name": "GET /transfers: valid json",
+            "path": "::Silver Paginated Endpoints::GET /transfers: valid json",
+            "id": "1ad6ae1a2d3ded889c5ace23b81c6268",
+            "passes": 3700,
+            "fails": 0
+          }
         }
+      }
+    },
+    "checks": {}
+  },
+  "metrics": {
+    "http_req_waiting": {
+      "med": 21.0739185,
+      "max": 675.412257,
+      "p(90)": 31.4180615,
+      "p(95)": 41.88234264999991,
+      "avg": 22.515737291230373,
+      "min": 0.089439
+    },
+    "http_req_duration{expected_response:true}": {
+      "avg": 22.567959570014512,
+      "min": 0.10512,
+      "med": 21.132083,
+      "max": 675.490935,
+      "p(90)": 31.477846,
+      "p(95)": 41.927572
+    },
+    "http_req_blocked": {
+      "avg": 0.002939606614417964,
+      "min": 0.000603,
+      "med": 0.002517,
+      "max": 0.538985,
+      "p(90)": 0.003786,
+      "p(95)": 0.00433
+    },
+    "http_req_duration{endpoint:analytics}": {
+      "p(95)": 42.3708849,
+      "avg": 25.254100178432385,
+      "min": 18.585334,
+      "med": 21.299766499999997,
+      "max": 675.490935,
+      "p(90)": 31.88939250000004,
+      "thresholds": {
+        "p(95)<350": false
+      }
+    },
+    "http_req_duration": {
+      "p(90)": 31.4778523,
+      "p(95)": 41.937518499999975,
+      "avg": 22.572220137119093,
+      "min": 0.10512,
+      "med": 21.13225,
+      "max": 675.490935,
+      "thresholds": {
+        "p(99)<1200": false,
+        "p(95)<500": false
+      }
+    },
+    "vus": {
+      "value": 2,
+      "min": 1,
+      "max": 40
+    },
+    "iteration_duration": {
+      "med": 458.4284195,
+      "max": 1693.776113,
+      "p(90)": 553.3599438,
+      "p(95)": 623.7510431499999,
+      "avg": 482.8730522635136,
+      "min": 440.410035
+    },
+    "http_req_failed": {
+      "passes": 1,
+      "fails": 29601,
+      "thresholds": {
+        "rate<0.01": false
+      },
+      "value": 3.3781501249915544e-05
+    },
+    "group_duration": {
+      "p(90)": 121.4599251,
+      "p(95)": 148.79657719999997,
+      "avg": 60.78975296846803,
+      "min": 0.140386,
+      "med": 46.5424005,
+      "max": 1117.582938
+    },
+    "http_req_receiving": {
+      "avg": 0.048011955746233084,
+      "min": 0.010603,
+      "med": 0.0435655,
+      "max": 1.121203,
+      "p(90)": 0.073427,
+      "p(95)": 0.08473769999999997
+    },
+    "data_received": {
+      "count": 357303195,
+      "rate": 4177225.4733195207
+    },
+    "iterations": {
+      "count": 3700,
+      "rate": 43.25663600988014
+    },
+    "http_req_tls_handshaking": {
+      "max": 0,
+      "p(90)": 0,
+      "p(95)": 0,
+      "avg": 0,
+      "min": 0,
+      "med": 0
+    },
+    "data_sent": {
+      "count": 10922863,
+      "rate": 127699.00242615877
+    },
+    "http_req_duration{endpoint:silver}": {
+      "max": 259.662632,
+      "p(90)": 35.7482009,
+      "p(95)": 49.13612165,
+      "avg": 26.902083976216126,
+      "min": 18.875659,
+      "med": 22.398603,
+      "thresholds": {
+        "p(95)<500": false
+      }
+    },
+    "http_reqs": {
+      "count": 29602,
+      "rate": 346.07647004445187
+    },
+    "http_req_connecting": {
+      "avg": 0.00017900898587933244,
+      "min": 0,
+      "med": 0,
+      "max": 0.472945,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "vus_max": {
+      "value": 40,
+      "min": 40,
+      "max": 40
+    },
+    "http_req_sending": {
+      "max": 0.631372,
+      "p(90)": 0.012145800000000003,
+      "p(95)": 0.014050899999999993,
+      "avg": 0.008470890142558012,
+      "min": 0.002143,
+      "med": 0.007849499999999999
+    },
+    "checks": {
+      "passes": 59200,
+      "fails": 0,
+      "value": 1
     }
+  },
+  "setup_data": {
+    "token": "<redacted>"
+  }
 }
