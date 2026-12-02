@@ -3,13 +3,15 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+import pandas as pd
 
 # allow running directly from repo root or pipeline/
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bronze_ingest
 import downloader
+import run_pipeline
 
 
 class TestBronzeIngestion(unittest.TestCase):
@@ -71,6 +73,63 @@ class TestBronzeIngestion(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             with self.assertRaises(FileNotFoundError):
                 downloader.get_dataset_file("clubs", backup_dir=Path(tmpdir), offline=True)
+
+    def test_filter_chunk_appearances_uses_valid_game_ids(self):
+        df = pd.DataFrame(
+            [
+                {"appearance_id": "a1", "game_id": 100, "competition_id": "FR1", "date": "2022-08-15"},
+                {"appearance_id": "a2", "game_id": 99, "competition_id": "FR1", "date": "2022-03-10"},
+                {"appearance_id": "a3", "game_id": 100, "competition_id": "NL1", "date": "2022-08-15"},
+            ]
+        )
+        filtered = bronze_ingest.filter_chunk(df, "appearances", valid_game_ids={100})
+        self.assertEqual(filtered["appearance_id"].tolist(), ["a1"])
+
+    def test_filter_chunk_scopes_transfers_players_and_valuations_to_top5(self):
+        transfers_df = pd.DataFrame(
+            [
+                {"player_id": 1, "transfer_date": "2024-07-01", "from_club_id": 10, "to_club_id": 999},
+                {"player_id": 2, "transfer_date": "2024-07-01", "from_club_id": 888, "to_club_id": 999},
+            ]
+        )
+        t_filtered = bronze_ingest.filter_chunk(transfers_df, "transfers", valid_club_ids={10})
+        self.assertEqual(t_filtered["player_id"].tolist(), [1])
+
+        players_df = pd.DataFrame(
+            [
+                {"player_id": 1, "name": "Active", "current_club_domestic_competition_id": "NL1"},
+                {"player_id": 2, "name": "Squad", "current_club_domestic_competition_id": "FR1"},
+                {"player_id": 3, "name": "Unrelated", "current_club_domestic_competition_id": "TR1"},
+            ]
+        )
+        p_filtered = bronze_ingest.filter_chunk(players_df, "players", valid_player_ids={1})
+        self.assertEqual(p_filtered["player_id"].tolist(), [1, 2])
+
+        vals_df = pd.DataFrame(
+            [
+                {"player_id": 1, "date": "2024-06-01", "market_value_in_eur": 5_000_000},
+                {"player_id": 3, "date": "2024-06-01", "market_value_in_eur": 1_000_000},
+            ]
+        )
+        v_filtered = bronze_ingest.filter_chunk(vals_df, "player_valuations", valid_player_ids={1, 2})
+        self.assertEqual(v_filtered["player_id"].tolist(), [1])
+
+    def test_reset_layer_collections_preserves_users_and_logs(self):
+        mock_db = MagicMock()
+        mock_db.list_collection_names.return_value = [
+            "bronze_players",
+            "silver_players",
+            "gold_club_transfer_roi",
+            "users",
+            "pipeline_logs",
+        ]
+        dropped = run_pipeline.reset_layer_collections(mock_db, "all")
+        self.assertIn("bronze_players", dropped)
+        self.assertIn("silver_players", dropped)
+        self.assertIn("gold_club_transfer_roi", dropped)
+        self.assertNotIn("users", dropped)
+        self.assertNotIn("pipeline_logs", dropped)
+        self.assertEqual(mock_db.drop_collection.call_count, 3)
 
 
 if __name__ == "__main__":
