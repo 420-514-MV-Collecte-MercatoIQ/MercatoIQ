@@ -79,6 +79,6 @@ jobs:
         working-directory: backend
         run: npm run build
 
-      - name: Run Jest test suite
+      - name: Run Jest unit coverage and E2E suites
         working-directory: backend
-        run: npm test
+        run: npm run test:cov && npm run test:e2e
