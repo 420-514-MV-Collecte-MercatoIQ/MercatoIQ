@@ -20,6 +20,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     API_PREFIX=api/v1 \
     TRUST_PROXY=1 \
+    GOOGLE_CLIENT_ID=150067827227-5ea7bl8j5rbgckq87q19bqrduvbct35l.apps.googleusercontent.com \
     PYTHON_BIN=/opt/venv/bin/python \
     PIPELINE_SCRIPT_PATH=/app/pipeline/run_pipeline.py \
     PYTHONDONTWRITEBYTECODE=1 \
