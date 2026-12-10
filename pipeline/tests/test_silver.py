@@ -4,9 +4,9 @@ import unittest
 import pandas as pd
 
 # allow running directly from repo root or pipeline/
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import silver_transform
+from silver import silver_transform
 
 
 class TestSilverTransform(unittest.TestCase):

@@ -88,7 +88,7 @@ flowchart LR
 | `bronze_player_valuations` | `35,000` | 1 historical market value snapshot on a date | `["player_id", "date"]` | `player_id`, `date`, `market_value_in_eur`, `current_club_id` |
 | `bronze_transfers` | `35,000` | 1 player club-to-club transfer movement | `["transfer_id"]` *(deterministic)* | `transfer_id` (`player_id_date_from_to`), `player_id`, `transfer_date`, `transfer_season`, `from_club_id`, `to_club_id`, `transfer_fee`, `market_value_in_eur` |
 
-*\*Verified with `python3 pipeline/check_bronze.py` using `--limit 35000` (local dev cap); uncapped full-history ingestion exceeds 1.5M distinct source rows.*
+*\*Verified with `python3 pipeline/bronze/check_bronze.py` using `--limit 35000` (local dev cap); uncapped full-history ingestion exceeds 1.5M distinct source rows.*
 
 ### Silver Layer Design: Embedded vs. Referenced & Indexes
 
@@ -163,7 +163,7 @@ Every run of [`pipeline/run_pipeline.py`](pipeline/run_pipeline.py) records a st
 .venv/bin/python pipeline/run_pipeline.py --trigger manual --layer gold
 
 # Verify Bronze document counts, unique indexes & >100,000 observation requirement
-.venv/bin/python pipeline/check_bronze.py
+.venv/bin/python pipeline/bronze/check_bronze.py
 ```
 
 ---
@@ -250,21 +250,25 @@ MercatoIQ/
 ├── pipeline/                        # Python 3 Medallion ETL & Machine Learning Pipeline
 │   ├── backup_data/                 # Local .csv.gz / .csv failover directory
 │   ├── config.py                    # Env config, Mongo/R2 settings, CDN URLs & Bronze/Silver/Gold registry
-│   ├── downloader.py                # Atomic R2 CDN downloader with local & R2 failover
-│   ├── r2_storage.py                # Cloudflare R2 S3-compatible upload/download helpers (boto3)
-│   ├── bronze_ingest.py             # Chunked idempotent Bronze ingestion (r2 / local / mongo) & unique indexes
-│   ├── silver_transform.py          # Pandas/NumPy cleaning, age_at_match, per_90 & Embedded/Referenced builders
-│   ├── gold_common.py               # Gold index creation & idempotent batch upserts
-│   ├── gold_club_roi.py             # Q1 aggregation: club transfer ROI & G+A per EUR spent
-│   ├── gold_scouting_u23.py         # Q2 ML pipeline: U23 features & 5-fold CV fair-value estimator
-│   ├── gold_ucl_vs_domestic.py      # Q3 aggregation: UCL vs Top-5 domestic per-90 comparison
-│   ├── gold_super_subs.py           # Q4 aggregation: substitute >70th min impact & super_sub_score
-│   ├── gold_layer.py                # Gold layer orchestrator (Q1-Q4)
 │   ├── run_pipeline.py              # CLI entrypoint (--layer, --bronze-storage, --reset) with pipeline_logs audit
-│   ├── check_bronze.py              # Verification CLI for unique indexes & >100k observation target
-│   ├── test_bronze.py               # Unit tests for failover, R2 storage, NaN cleaning & deterministic transfer_id
-│   ├── test_silver.py               # Unit tests for embedded players, per_90 NumPy math & season parsing
-│   └── test_gold.py                 # Unit tests for Gold Q1-Q4 calculations & U23 ML estimation
+│   ├── bronze/                      # Bronze layer: raw ingestion, failover & R2 storage
+│   │   ├── downloader.py            # Atomic R2 CDN downloader with local & R2 failover
+│   │   ├── r2_storage.py            # Cloudflare R2 S3-compatible upload/download helpers (boto3)
+│   │   ├── bronze_ingest.py         # Chunked idempotent Bronze ingestion (r2 / local / mongo) & unique indexes
+│   │   └── check_bronze.py          # Verification CLI for unique indexes & >100k observation target
+│   ├── silver/                      # Silver layer: cleaning & hybrid document modeling
+│   │   └── silver_transform.py      # Pandas/NumPy cleaning, age_at_match, per_90 & Embedded/Referenced builders
+│   ├── gold/                        # Gold layer: Q1-Q4 analytical aggregations & ML scouting
+│   │   ├── gold_common.py           # Gold index creation & idempotent batch upserts
+│   │   ├── gold_club_roi.py         # Q1 aggregation: club transfer ROI & G+A per EUR spent
+│   │   ├── gold_scouting_u23.py     # Q2 ML pipeline: U23 features & 5-fold CV fair-value estimator
+│   │   ├── gold_ucl_vs_domestic.py  # Q3 aggregation: UCL vs Top-5 domestic per-90 comparison
+│   │   ├── gold_super_subs.py       # Q4 aggregation: substitute >70th min impact & super_sub_score
+│   │   └── gold_layer.py            # Gold layer orchestrator (Q1-Q4)
+│   └── tests/                       # Pipeline unit test suite
+│       ├── test_bronze.py           # Failover, R2 storage, NaN cleaning & deterministic transfer_id tests
+│       ├── test_silver.py           # Embedded players, per_90 NumPy math & season parsing tests
+│       └── test_gold.py             # Gold Q1-Q4 calculations & U23 ML estimation tests
 ├── scripts/
 │   └── mongo-init.js                # Docker startup script creating Bronze/Silver/Gold collections & indexes
 ├── tests/load/

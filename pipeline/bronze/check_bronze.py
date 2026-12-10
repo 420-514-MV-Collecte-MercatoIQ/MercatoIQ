@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Quick helper script to verify Bronze row counts and unique indexes in MongoDB."""
 import sys
+from pathlib import Path
+
+PIPELINE_DIR = Path(__file__).resolve().parent.parent
+if str(PIPELINE_DIR) not in sys.path:
+    sys.path.insert(0, str(PIPELINE_DIR))
+
 from config import BRONZE_DATASETS, get_db
 
 MIN_UNIQUE_OBSERVATIONS = 100_000

@@ -4,13 +4,10 @@ import unittest
 import pandas as pd
 
 # allow running directly from repo root or pipeline/
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import gold_club_roi
-import gold_scouting_u23
-import gold_super_subs
-import gold_ucl_vs_domestic
-from silver_transform import clean_records_for_mongo
+from gold import gold_club_roi, gold_scouting_u23, gold_super_subs, gold_ucl_vs_domestic
+from silver.silver_transform import clean_records_for_mongo
 
 
 class TestGoldLayer(unittest.TestCase):

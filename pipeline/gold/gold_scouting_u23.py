@@ -9,8 +9,8 @@ from sklearn.model_selection import KFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from config import BRONZE_DATASETS, GOLD_COLLECTIONS, SILVER_COLLECTIONS, TARGET_COMPETITIONS
-from gold_common import save_gold_docs
-from silver_transform import clean_records_for_mongo
+from gold.gold_common import save_gold_docs
+from silver.silver_transform import clean_records_for_mongo
 
 DOMESTIC_LEAGUES = {"GB1", "ES1", "IT1", "L1", "FR1"}
 

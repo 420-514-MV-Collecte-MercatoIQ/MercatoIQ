@@ -4,7 +4,13 @@ import sys
 import time
 import uuid
 from datetime import datetime, timezone
-from bronze_ingest import run_bronze_layer
+from pathlib import Path
+
+PIPELINE_DIR = Path(__file__).resolve().parent
+if str(PIPELINE_DIR) not in sys.path:
+    sys.path.insert(0, str(PIPELINE_DIR))
+
+from bronze.bronze_ingest import run_bronze_layer
 from config import (
     BACKUP_DATA_DIR,
     BRONZE_DATASETS,
@@ -13,8 +19,8 @@ from config import (
     SILVER_COLLECTIONS,
     get_db,
 )
-from gold_layer import run_gold_layer
-from silver_transform import run_silver_layer
+from gold.gold_layer import run_gold_layer
+from silver.silver_transform import run_silver_layer
 
 
 def reset_layer_collections(db, layer: str) -> list[str]:

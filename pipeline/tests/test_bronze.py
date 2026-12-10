@@ -8,11 +8,9 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 
 # allow running directly from repo root or pipeline/
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import bronze_ingest
-import downloader
-import r2_storage
+from bronze import bronze_ingest, downloader, r2_storage
 import run_pipeline
 
 

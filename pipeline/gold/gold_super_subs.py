@@ -7,9 +7,9 @@ from config import (
     SILVER_COLLECTIONS,
     TARGET_COMPETITIONS,
 )
-from gold_common import save_gold_docs
-from gold_ucl_vs_domestic import _build_club_names, _build_player_lookup, calc_per_90
-from silver_transform import clean_records_for_mongo
+from gold.gold_common import save_gold_docs
+from gold.gold_ucl_vs_domestic import _build_club_names, _build_player_lookup, calc_per_90
+from silver.silver_transform import clean_records_for_mongo
 
 
 def classify_sub_appearances(
@@ -249,7 +249,7 @@ def run_gold_super_subs(db) -> dict:
         )
     )
     if game_events_df.empty and not appearances_df.empty:
-        from bronze_ingest import _extract_int_ids, load_filtered_bronze_df
+        from bronze.bronze_ingest import _extract_int_ids, load_filtered_bronze_df
 
         valid_game_ids = _extract_int_ids(appearances_df["game_id"])
         raw_events = load_filtered_bronze_df(

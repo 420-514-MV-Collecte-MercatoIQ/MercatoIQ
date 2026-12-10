@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 import pandas as pd
 from config import BRONZE_DATASETS, GOLD_COLLECTIONS, SILVER_COLLECTIONS
-from gold_common import save_gold_docs
-from silver_transform import clean_records_for_mongo
+from gold.gold_common import save_gold_docs
+from silver.silver_transform import clean_records_for_mongo
 
 
 def _build_club_lookup(clubs_df: pd.DataFrame) -> dict[int, tuple]:

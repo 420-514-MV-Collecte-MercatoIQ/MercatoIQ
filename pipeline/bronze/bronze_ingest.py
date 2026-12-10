@@ -12,8 +12,8 @@ from config import (
     TARGET_COMPETITIONS,
     get_db,
 )
-from downloader import get_dataset_file
-from r2_storage import upload_bronze_file
+from bronze.downloader import get_dataset_file
+from bronze.r2_storage import upload_bronze_file
 
 
 # minimum columns expected in each raw file so we catch broken csvs early

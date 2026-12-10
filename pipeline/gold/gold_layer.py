@@ -1,9 +1,9 @@
 from config import get_db
-from gold_club_roi import run_gold_club_roi
-from gold_common import ensure_gold_indexes
-from gold_scouting_u23 import run_gold_scouting_u23
-from gold_super_subs import run_gold_super_subs
-from gold_ucl_vs_domestic import run_gold_ucl_vs_domestic
+from gold.gold_club_roi import run_gold_club_roi
+from gold.gold_common import ensure_gold_indexes
+from gold.gold_scouting_u23 import run_gold_scouting_u23
+from gold.gold_super_subs import run_gold_super_subs
+from gold.gold_ucl_vs_domestic import run_gold_ucl_vs_domestic
 
 
 def run_gold_layer(db=None) -> dict:

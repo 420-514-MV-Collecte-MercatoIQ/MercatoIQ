@@ -1,7 +1,7 @@
 from pathlib import Path
 import requests
 from config import BACKUP_DATA_DIR, BRONZE_DATASETS, TRANSFERMARKT_CDN_BASE
-from r2_storage import download_bronze_file, is_r2_configured
+from bronze.r2_storage import download_bronze_file, is_r2_configured
 
 
 def find_local_backup(name: str, backup_dir: Path = BACKUP_DATA_DIR):

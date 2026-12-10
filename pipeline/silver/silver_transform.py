@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 from pymongo import ASCENDING, DESCENDING, UpdateOne
 from pymongo.errors import BulkWriteError
-from bronze_ingest import (
+from bronze.bronze_ingest import (
     _extract_int_ids,
     iter_filtered_bronze_chunks,
     load_filtered_bronze_df,
